@@ -2,6 +2,8 @@
     <string name="route_load_failed">Could not load routes. Check your route files and retry.</string>
     <string name="route_import_success">Route imported</string>
     <string name="route_import_failed_detail">Import failed. Choose a route JSON file up to 8 MiB with at least two valid points.</string>
+    <string name="route_import_batch_button">Batch import</string>
+    <string name="route_import_batch_result">Batch import done: %1$d succeeded, %2$d failed</string>
     <string name="route_export_failed">Could not export. Check that the route file still exists.</string>
     <string name="route_count_all">Routes: %1$d · recently updated first</string>
     <string name="route_count_filtered">Matching routes: %1$d</string>

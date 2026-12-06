@@ -58,7 +58,7 @@ private fun CreateBottomPanel(state: CreatePanelState) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .background(colors.surface, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

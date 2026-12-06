@@ -72,7 +72,7 @@ fun RunPanel(state: RunPanelState) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .background(colors.surface, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
     ) {
         Row(

@@ -27,6 +27,7 @@ public final class RouteListViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> loading = new MutableLiveData<>(false);
     private final MutableLiveData<Integer> error = new MutableLiveData<>(0);
     private final MutableLiveData<Integer> message = new MutableLiveData<>(0);
+    private final MutableLiveData<String> batchMessage = new MutableLiveData<>();
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final RouteModule routeModule;
@@ -43,6 +44,8 @@ public final class RouteListViewModel extends AndroidViewModel {
     public LiveData<Integer> getError() { return error; }
     public LiveData<Integer> getMessage() { return message; }
     public void consumeMessage() { message.setValue(0); }
+    public LiveData<String> getBatchMessage() { return batchMessage; }
+    public void consumeBatchMessage() { batchMessage.setValue(null); }
 
     public void refresh() {
         if (Boolean.TRUE.equals(loading.getValue())) return;
@@ -55,20 +58,57 @@ public final class RouteListViewModel extends AndroidViewModel {
     }
 
     public void importRoute(Uri uri) {
-        execute(() -> {
-            String displayName = "imported-route";
-            try (Cursor cursor = getApplication().getContentResolver().query(uri,
-                    new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    if (column >= 0 && !cursor.isNull(column)) displayName = cursor.getString(column);
+        execute(() -> importSingle(uri), R.string.route_import_success, R.string.route_import_failed_detail);
+    }
+
+    public void importRoutes(List<Uri> uris) {
+        if (uris == null || uris.isEmpty() || cleared) return;
+        pendingOperations++;
+        loading.setValue(true);
+        error.setValue(0);
+        executor.execute(() -> {
+            int ok = 0;
+            int fail = 0;
+            for (Uri uri : uris) {
+                try {
+                    importSingle(uri);
+                    ok++;
+                } catch (Exception exception) {
+                    fail++;
                 }
             }
-            try (InputStream input = getApplication().getContentResolver().openInputStream(uri)) {
-                if (input == null) throw new IOException("Unable to open route file");
-                routeModule.importRouteUseCase().execute(displayName, input);
+            List<RouteDefinition> result = null;
+            try {
+                result = routeModule.getRoutesUseCase().execute();
+            } catch (Exception exception) {
+                // keep the batch summary even if the refresh fails
             }
-        }, R.string.route_import_success, R.string.route_import_failed_detail);
+            List<RouteDefinition> finalResult = result;
+            int finalOk = ok;
+            int finalFail = fail;
+            mainHandler.post(() -> {
+                if (cleared) return;
+                if (finalResult != null) routes.setValue(finalResult);
+                loading.setValue(--pendingOperations > 0);
+                batchMessage.setValue(getApplication().getString(
+                        R.string.route_import_batch_result, finalOk, finalFail));
+            });
+        });
+    }
+
+    private void importSingle(Uri uri) throws IOException {
+        String displayName = "imported-route";
+        try (Cursor cursor = getApplication().getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (column >= 0 && !cursor.isNull(column)) displayName = cursor.getString(column);
+            }
+        }
+        try (InputStream input = getApplication().getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IOException("Unable to open route file");
+            routeModule.importRouteUseCase().execute(displayName, input);
+        }
     }
 
     private void execute(IoAction action, int successMessage, int failureMessage) {

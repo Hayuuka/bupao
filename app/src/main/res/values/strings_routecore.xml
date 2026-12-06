@@ -2,6 +2,8 @@
     <string name="route_load_failed">读取路线失败，请检查路线文件后重试。</string>
     <string name="route_import_success">路线已导入</string>
     <string name="route_import_failed_detail">导入失败：请选择不超过 8 MiB、包含至少两个有效坐标点的路线 JSON 文件。</string>
+    <string name="route_import_batch_button">批量导入</string>
+    <string name="route_import_batch_result">批量导入完成：成功 %1$d 条，失败 %2$d 条</string>
     <string name="route_export_failed">导出失败，请确认路线文件仍然存在。</string>
     <string name="route_count_all">共 %1$d 条路线 · 按最近修改排序</string>
     <string name="route_count_filtered">找到 %1$d 条匹配路线</string>

@@ -51,6 +51,7 @@ fun RouteLibraryScreen(
     deleteTarget: RouteDefinition?,
     onBack: () -> Unit,
     onImport: () -> Unit,
+    onBatchImport: () -> Unit,
     onCreate: () -> Unit,
     onRun: (RouteDefinition) -> Unit,
     onEdit: (RouteDefinition) -> Unit,
@@ -64,12 +65,20 @@ fun RouteLibraryScreen(
     val loading by viewModel.isLoading.observeAsState(false)
     val error by viewModel.error.observeAsState(0)
     val message by viewModel.message.observeAsState(0)
+    val batchMessage by viewModel.batchMessage.observeAsState()
     var query by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(message) {
         if (message != 0) {
             GoUtils.DisplayToast(context, context.getString(message))
             viewModel.consumeMessage()
+        }
+    }
+
+    LaunchedEffect(batchMessage) {
+        batchMessage?.let {
+            GoUtils.DisplayToast(context, it)
+            viewModel.consumeBatchMessage()
         }
     }
 
@@ -91,6 +100,7 @@ fun RouteLibraryScreen(
                     }
                 },
                 actions = {
+                    TextButton(text = stringResource(R.string.route_import_batch_button), onClick = onBatchImport)
                     TextButton(text = stringResource(R.string.home_route_create), onClick = onCreate)
                 },
             )

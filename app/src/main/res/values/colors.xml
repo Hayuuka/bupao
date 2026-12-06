@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#5CE1E6</color>
-    <color name="colorPrimaryDark">#070B14</color>
-    <color name="colorAccent">#E8C872</color>
-    <color name="colorOnPrimary">#071018</color>
-    <color name="nfc_status_success">#5CE1E6</color>
-    <color name="nfc_status_warning">#E8C872</color>
-    <color name="surfaceBackground">#070B14</color>
-    <color name="surfaceCard">#121A28</color>
-    <color name="surfaceStroke">#293747</color>
-    <color name="textPrimary">#E8F4FF</color>
-    <color name="textSecondary">#A4B5C5</color>
-    <color name="saberGold">#E8C872</color>
-    <color name="saberCyan">#5CE1E6</color>
-    <color name="panelScrim">#E6101826</color>
+    <color name="colorPrimary">#00838F</color>
+    <color name="colorPrimaryDark">#F7F7F7</color>
+    <color name="colorAccent">#8A6100</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+    <color name="nfc_status_success">#00838F</color>
+    <color name="nfc_status_warning">#8A6100</color>
+    <color name="surfaceBackground">#F7F7F7</color>
+    <color name="surfaceCard">#FFFFFF</color>
+    <color name="surfaceStroke">#E0E0E0</color>
+    <color name="textPrimary">#10202B</color>
+    <color name="textSecondary">#5A6B7C</color>
+    <color name="saberGold">#8A6100</color>
+    <color name="saberCyan">#00838F</color>
+    <color name="panelScrim">#F2FFFFFF</color>
+    <color name="chipScrim">#1A00838F</color>
+    <color name="rippleHighlight">#1F00838F</color>
 
     <color name="white">#ffffff</color> <!-- 白色 -->
     <color name="ivory">#fffff0</color> <!-- 象牙色 -->

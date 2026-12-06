@@ -37,7 +37,7 @@
         android:id="@+id/route_completion_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#99070B14"
+        android:background="@color/panelScrim"
         android:clickable="true"
         android:focusable="true"
         android:visibility="gone">
@@ -48,7 +48,7 @@
             android:layout_gravity="center"
             android:layout_margin="24dp"
             android:background="@drawable/bg_cyber_card"
-            android:elevation="8dp"
+            android:elevation="2dp"
             android:orientation="vertical"
             android:padding="24dp">
 

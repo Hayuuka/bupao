@@ -27,6 +27,12 @@ class RouteActivity : ComponentActivity() {
         if (uri != null) viewModel.importRoute(uri)
     }
 
+    private val batchImportLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.importRoutes(uris)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -37,6 +43,7 @@ class RouteActivity : ComponentActivity() {
                     deleteTarget = deleteTarget,
                     onBack = { finish() },
                     onImport = { importLauncher.launch(arrayOf("*/*")) },
+                    onBatchImport = { batchImportLauncher.launch(arrayOf("*/*")) },
                     onCreate = { startActivity(Intent(this, RouteCreateActivity::class.java)) },
                     onRun = { route ->
                         startActivity(

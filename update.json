@@ -1,6 +1,6 @@
 {
-  "version": "v2.5.0",
-  "name": "跑都不跑 v2.5.0",
-  "body": "整体界面迁移到 miuix（HyperOS 风格）UI；新增跑步路线无缝切换：可从当前位置平滑切入新路线，或排队在当前路线完成后自动切换，过渡更自然合理。",
+  "version": "v2.6.0",
+  "name": "跑都不跑 v2.6.0",
+  "body": "按 miuix 规范修正浅色/深色配色（语义色角色、16dp 圆角、状态栏跟随主题）；路线库新增批量导入，一次选择多个路线 JSON 文件并汇总成功/失败条数。",
   "download_url": "https://github.com/Xk233a/bupao/releases/latest/download/PaDouBuPao_arm64-v8a_release.apk"
 }
