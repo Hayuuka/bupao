@@ -47,6 +47,16 @@ public final class RouteCreateViewModel extends AndroidViewModel {
         routePoints.setValue(updatedPoints);
     }
 
+    public void addPoints(List<RoutePoint> newPoints) {
+        if (newPoints == null || newPoints.isEmpty()) {
+            return;
+        }
+        pushHistory();
+        List<RoutePoint> updatedPoints = new ArrayList<>(getCurrentPoints());
+        updatedPoints.addAll(newPoints);
+        routePoints.setValue(updatedPoints);
+    }
+
     public void setPoints(List<RoutePoint> points) {
         pushHistory();
         routePoints.setValue(points == null ? new ArrayList<>() : new ArrayList<>(points));

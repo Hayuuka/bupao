@@ -1,36 +1,30 @@
 package com.acooldog.toolbox.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.acooldog.toolbox.R
-import com.acooldog.toolbox.ui.theme.saberGold
 import com.acooldog.toolbox.update.GiteeReleaseInfo
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.utils.PressFeedbackType
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.list.MochiListSection
+import ui.feice.mochi.navigation.MochiLargeTitleScaffold
+import ui.feice.mochi.theme.MochiTheme
 
 @Composable
 fun HomeScreen(
@@ -48,115 +42,88 @@ fun HomeScreen(
     onDownloadUpdate: (GiteeReleaseInfo) -> Unit,
     onIgnoreUpdate: (GiteeReleaseInfo) -> Unit,
 ) {
-    Scaffold(containerColor = MiuixTheme.colorScheme.background) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(paddingValues)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.home_workspace),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MiuixTheme.textStyles.title1,
-                color = MiuixTheme.colorScheme.onBackground,
-            )
-            Text(
-                text = stringResource(R.string.home_intro_detail),
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
-            )
-            Spacer(Modifier.height(4.dp))
-            MockStatusCard(
-                mockReady = mockReady,
-                locationGranted = locationGranted,
-                onClick = onMockStatusClick,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.home_intro),
-                style = MiuixTheme.textStyles.title3,
-                color = MiuixTheme.colorScheme.onBackground,
-            )
-            EntryCard(
-                step = stringResource(R.string.home_step_create),
+    MochiLargeTitleScaffold(
+        title = stringResource(R.string.app_name),
+        subtitle = stringResource(R.string.home_intro_detail),
+    ) {
+        MockStatusCard(
+            mockReady = mockReady,
+            locationGranted = locationGranted,
+            onClick = onMockStatusClick,
+        )
+        MochiListSection {
+            MochiListRow(
                 title = stringResource(R.string.home_create_action),
-                detail = stringResource(R.string.home_create_detail),
+                subtitle = stringResource(R.string.home_create_detail),
+                leading = { MochiIonicon("create") },
+                chevron = true,
                 onClick = onOpenCreate,
             )
-            EntryCard(
-                step = stringResource(R.string.home_step_run),
+            MochiListRow(
                 title = stringResource(R.string.home_route_run),
-                detail = stringResource(R.string.home_run_detail),
+                subtitle = stringResource(R.string.home_run_detail),
+                leading = { MochiIonicon("navigate") },
+                chevron = true,
                 onClick = onOpenRun,
             )
-            EntryCard(
-                step = stringResource(R.string.home_step_manage),
+            MochiListRow(
                 title = stringResource(R.string.home_route_library),
-                detail = stringResource(R.string.home_library_detail),
+                subtitle = stringResource(R.string.home_library_detail),
+                leading = { MochiIonicon("folder-open") },
+                chevron = true,
                 onClick = onOpenLibrary,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.home_tools),
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onBackgroundVariant,
-            )
-            Button(
-                onClick = onOpenSettings,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(),
-            ) {
-                Text(stringResource(R.string.app_settings))
-            }
-            Button(
-                onClick = onCheckUpdate,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = !checkingUpdate,
-                colors = ButtonDefaults.buttonColors(),
-            ) {
-                Text(stringResource(R.string.home_update_title))
-            }
         }
+        MochiListSection {
+            MochiListRow(
+                title = stringResource(R.string.app_settings),
+                leading = { MochiIonicon("settings") },
+                chevron = true,
+                onClick = onOpenSettings,
+            )
+            MochiListRow(
+                title = stringResource(R.string.home_update_title),
+                leading = { MochiIonicon("refresh") },
+                loading = checkingUpdate,
+                enabled = !checkingUpdate,
+                onClick = onCheckUpdate,
+            )
+        }
+    }
 
-        if (releaseDialog != null) {
-            OverlayDialog(
-                title = stringResource(R.string.update_dialog_title),
-                summary = stringResource(R.string.update_dialog_version, releaseDialog.tagName),
-                show = true,
-                onDismissRequest = onDismissUpdate,
+    val release = releaseDialog
+    if (release != null) {
+        MochiDialog(
+            visible = true,
+            onDismissRequest = onDismissUpdate,
+            title = stringResource(R.string.update_dialog_title),
+            message = stringResource(R.string.update_dialog_version, release.tagName),
+            actions = persistentListOf(
+                MochiDialogAction(
+                    label = stringResource(R.string.update_dialog_acknowledged),
+                    role = MochiDialogActionRole.Cancel,
+                    onClick = { onIgnoreUpdate(release) },
+                ),
+                MochiDialogAction(
+                    label = stringResource(R.string.update_dialog_download),
+                    role = MochiDialogActionRole.Primary,
+                    onClick = { onDownloadUpdate(release) },
+                ),
+            ),
+        ) {
+            val changelog = release.changelog.ifEmpty {
+                stringResource(R.string.update_dialog_empty_log)
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
-                val changelog = releaseDialog.changelog.ifEmpty {
-                    stringResource(R.string.update_dialog_empty_log)
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 280.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = changelog,
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                TextButton(
-                    text = stringResource(R.string.update_dialog_download),
-                    onClick = { onDownloadUpdate(releaseDialog) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
-                TextButton(
-                    text = stringResource(R.string.update_dialog_acknowledged),
-                    onClick = { onIgnoreUpdate(releaseDialog) },
-                    modifier = Modifier.fillMaxWidth(),
+                Text(
+                    text = changelog,
+                    style = MochiTheme.textStyles.subhead,
+                    color = MochiTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -170,10 +137,7 @@ private fun MockStatusCard(
     onClick: () -> Unit,
 ) {
     val ok = mockReady && locationGranted
-    val dark = isSystemInDarkTheme()
-    val warnContainer = if (dark) Color(0xFF2E2612) else Color(0xFFF7EBC9)
-    val containerColor = if (ok) MiuixTheme.colorScheme.tertiaryContainer else warnContainer
-    val titleColor = if (ok) MiuixTheme.colorScheme.primary else saberGold()
+    val colors = MochiTheme.colorScheme
     val title: String
     val detail: String
     val action: String?
@@ -194,47 +158,36 @@ private fun MockStatusCard(
             action = stringResource(R.string.home_mock_action)
         }
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(18.dp),
-        colors = CardDefaults.defaultColors(color = containerColor),
-        onClick = if (ok) null else onClick,
-        pressFeedbackType = if (ok) PressFeedbackType.None else PressFeedbackType.Sink,
-    ) {
-        Text(text = title, style = MiuixTheme.textStyles.title4, color = titleColor)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = detail,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-        )
-        if (action != null) {
-            Spacer(Modifier.height(8.dp))
-            Text(text = action, style = MiuixTheme.textStyles.body2, color = titleColor)
-        }
+    val titleColor = when {
+        ok -> colors.primary
+        !locationGranted -> colors.error
+        else -> colors.tertiary
     }
-}
-
-@Composable
-private fun EntryCard(step: String, title: String, detail: String, onClick: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(20.dp),
-        onClick = onClick,
-        pressFeedbackType = PressFeedbackType.Sink,
+    MochiListCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = !ok, onClick = onClick),
     ) {
-        Text(
-            text = step,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(text = title, style = MiuixTheme.textStyles.title3, color = MiuixTheme.colorScheme.onSurfaceContainer)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = detail,
-            style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.onSurfaceContainerVariant,
-        )
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                style = MochiTheme.textStyles.titleMedium,
+                color = titleColor,
+            )
+            Text(
+                text = detail,
+                style = MochiTheme.textStyles.subhead,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (action != null) {
+                Text(
+                    text = action,
+                    style = MochiTheme.textStyles.subhead,
+                    color = titleColor,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
     }
 }

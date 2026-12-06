@@ -55,6 +55,7 @@ import com.baidu.mapapi.map.OverlayOptions;
 import com.baidu.mapapi.map.PolylineOptions;
 import com.baidu.mapapi.model.LatLng;
 import com.baidu.mapapi.search.core.PoiInfo;
+import com.baidu.mapapi.search.core.SearchResult;
 import com.baidu.mapapi.search.poi.OnGetPoiSearchResultListener;
 import com.baidu.mapapi.search.poi.PoiCitySearchOption;
 import com.baidu.mapapi.search.poi.PoiDetailResult;
@@ -62,6 +63,18 @@ import com.baidu.mapapi.search.poi.PoiDetailSearchResult;
 import com.baidu.mapapi.search.poi.PoiIndoorResult;
 import com.baidu.mapapi.search.poi.PoiResult;
 import com.baidu.mapapi.search.poi.PoiSearch;
+import com.baidu.mapapi.search.route.BikingRouteResult;
+import com.baidu.mapapi.search.route.DrivingRouteResult;
+import com.baidu.mapapi.search.route.IndoorRouteResult;
+import com.baidu.mapapi.search.route.IntegralRouteResult;
+import com.baidu.mapapi.search.route.MassTransitRouteResult;
+import com.baidu.mapapi.search.route.OnGetRoutePlanResultListener;
+import com.baidu.mapapi.search.route.PlanNode;
+import com.baidu.mapapi.search.route.RoutePlanSearch;
+import com.baidu.mapapi.search.route.TransitRouteResult;
+import com.baidu.mapapi.search.route.WalkingRouteLine;
+import com.baidu.mapapi.search.route.WalkingRoutePlanOption;
+import com.baidu.mapapi.search.route.WalkingRouteResult;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -104,6 +117,9 @@ public class RouteCreateActivity extends BaseActivity {
     private BDLocation lastLocationFix;
     private ExecutorService ioExecutor;
     private PoiSearch poiSearch;
+    private RoutePlanSearch routePlanSearch;
+    private boolean snapPending;
+    private LatLng pendingSnapTarget;
     private String currentCity = "";
     private LinearLayout searchResultContainer;
     private ListView searchResultList;
@@ -155,6 +171,7 @@ public class RouteCreateActivity extends BaseActivity {
         initMap();
         initButtons();
         initSearch();
+        initRoutePlanSearch();
         initLocationClient();
         observeRoutePoints();
         loadEditingRouteIfNeeded();
@@ -181,6 +198,9 @@ public class RouteCreateActivity extends BaseActivity {
         }
         if (poiSearch != null) {
             poiSearch.destroy();
+        }
+        if (routePlanSearch != null) {
+            routePlanSearch.destroy();
         }
         if (ioExecutor != null) {
             ioExecutor.shutdownNow();
@@ -239,6 +259,13 @@ public class RouteCreateActivity extends BaseActivity {
                     return;
                 }
                 closeRoutePromptVisible = false;
+                if (createState.getSnapActive() && !snapPending) {
+                    List<RoutePoint> currentPoints = viewModel.getCurrentPoints();
+                    if (!currentPoints.isEmpty()) {
+                        requestSnappedPoint(currentPoints.get(currentPoints.size() - 1), latLng);
+                        return;
+                    }
+                }
                 viewModel.addPoint(buildRoutePoint(latLng, DEFAULT_ALTITUDE));
             }
 
@@ -314,6 +341,7 @@ public class RouteCreateActivity extends BaseActivity {
         createState.setOnAutoAdd(this::showAutoAddPointsDialog);
         createState.setOnAutoReduce(this::showAutoReducePointsDialog);
         createState.setOnSmooth(this::showSmoothCornersDialog);
+        createState.setOnSnapToggle(() -> createState.setSnapActive(!createState.getSnapActive()));
         createState.setOnUndo(() -> {
             selectedPointIndex = -1;
             closeRoutePromptVisible = false;
@@ -416,6 +444,82 @@ public class RouteCreateActivity extends BaseActivity {
                 return true;
             }
         });
+    }
+
+    private void initRoutePlanSearch() {
+        routePlanSearch = RoutePlanSearch.newInstance();
+        routePlanSearch.setOnGetRoutePlanResultListener(new OnGetRoutePlanResultListener() {
+            @Override
+            public void onGetWalkingRouteResult(WalkingRouteResult result) {
+                applySnappedWalkingResult(result);
+            }
+
+            @Override
+            public void onGetTransitRouteResult(TransitRouteResult result) {
+            }
+
+            @Override
+            public void onGetMassTransitRouteResult(MassTransitRouteResult result) {
+            }
+
+            @Override
+            public void onGetDrivingRouteResult(DrivingRouteResult result) {
+            }
+
+            @Override
+            public void onGetIndoorRouteResult(IndoorRouteResult result) {
+            }
+
+            @Override
+            public void onGetBikingRouteResult(BikingRouteResult result) {
+            }
+
+            @Override
+            public void onGetIntegralRouteResult(IntegralRouteResult result) {
+            }
+        });
+    }
+
+    private void requestSnappedPoint(@NonNull RoutePoint from, @NonNull LatLng target) {
+        pendingSnapTarget = target;
+        snapPending = true;
+        WalkingRoutePlanOption option = new WalkingRoutePlanOption()
+                .from(PlanNode.withLocation(new LatLng(from.getBdLatitude(), from.getBdLongitude())))
+                .to(PlanNode.withLocation(target));
+        if (!routePlanSearch.walkingSearch(option)) {
+            snapPending = false;
+            pendingSnapTarget = null;
+            viewModel.addPoint(buildRoutePoint(target, DEFAULT_ALTITUDE));
+        }
+    }
+
+    private void applySnappedWalkingResult(@Nullable WalkingRouteResult result) {
+        snapPending = false;
+        LatLng target = pendingSnapTarget;
+        pendingSnapTarget = null;
+        if (target == null) {
+            return;
+        }
+        List<LatLng> wayPoints = null;
+        if (result != null && result.error == SearchResult.ERRORNO.NO_ERROR
+                && result.getRouteLines() != null && !result.getRouteLines().isEmpty()) {
+            wayPoints = new ArrayList<>();
+            for (WalkingRouteLine.WalkingStep step : result.getRouteLines().get(0).getAllStep()) {
+                if (step.getWayPoints() != null) {
+                    wayPoints.addAll(step.getWayPoints());
+                }
+            }
+        }
+        if (wayPoints == null || wayPoints.size() < 2) {
+            viewModel.addPoint(buildRoutePoint(target, DEFAULT_ALTITUDE));
+            GoUtils.DisplayToast(this, getString(R.string.route_snap_fallback));
+            return;
+        }
+        List<RoutePoint> snappedPoints = new ArrayList<>(wayPoints.size() - 1);
+        for (int index = 1; index < wayPoints.size(); index++) {
+            snappedPoints.add(buildRoutePoint(wayPoints.get(index), DEFAULT_ALTITUDE));
+        }
+        viewModel.addPoints(snappedPoints);
     }
 
     private void requestPoiSearch(String keyword) {
@@ -986,6 +1090,7 @@ public class RouteCreateActivity extends BaseActivity {
                 && viewModel.getCurrentPoints().size() >= 3
                 && RouteEditUtils.countRemovableRoutePoints(viewModel.getCurrentPoints()) > 0);
         createState.setSmoothEnabled(!isRecording && viewModel.getCurrentPoints().size() >= 3);
+        createState.setSnapEnabled(!isRecording && toolMode == TOOL_MODE_DRAW);
         createState.setUndoEnabled(!isRecording && viewModel.canUndo());
         createState.setRedoEnabled(!isRecording && viewModel.canRedo());
         boolean showSelectedActions = showToolbox && toolMode == TOOL_MODE_EDIT && selectedPointIndex >= 0;

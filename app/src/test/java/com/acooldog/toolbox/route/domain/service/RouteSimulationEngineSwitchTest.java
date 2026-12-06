@@ -261,6 +261,59 @@ public class RouteSimulationEngineSwitchTest {
     }
 
     @Test
+    public void switchRoute_nearEndEntryRunsWholeNewRoute() {
+        RouteSimulationEngine engine = new RouteSimulationEngine(buildEastRoute(), speedConfig(3.0d, 1));
+        for (int i = 0; i < 5; i++) {
+            engine.next();
+        }
+        RouteDefinition endingHere = buildRoute("ending-here",
+                new RoutePoint(-0.001d, 0.001d, -0.001d, 0.001d, 0d),
+                new RoutePoint(0d, 0.001d, 0d, 0.001d, 0d));
+
+        engine.switchRoute(endingHere);
+        drainTransition(engine);
+
+        assertSame(endingHere, engine.getActiveRoute());
+        assertFalse(engine.isFinished());
+        SimulationFrame frame = engine.next();
+        assertEquals(0.001d, frame.getPoint().getWgsLatitude(), 0.00005d);
+        assertTrue(frame.getPoint().getWgsLongitude() < -0.0009d);
+
+        int ticks = 0;
+        while (!frame.isFinished() && ticks < 500) {
+            frame = engine.next();
+            ticks++;
+        }
+        assertTrue(frame.isFinished());
+        assertTrue("new route finished too early: " + ticks, ticks > 30);
+        assertEquals(0d, frame.getPoint().getWgsLongitude(), 0.000001d);
+        assertEquals(0.001d, frame.getPoint().getWgsLatitude(), 0.000001d);
+    }
+
+    @Test
+    public void switchRoute_midRouteEntryContinuesToNewRouteEnd() {
+        RouteSimulationEngine engine = new RouteSimulationEngine(buildEastRoute(), speedConfig(3.0d, 1));
+        for (int i = 0; i < 5; i++) {
+            engine.next();
+        }
+        RouteDefinition north = buildNorthRoute();
+
+        engine.switchRoute(north);
+        drainTransition(engine);
+
+        SimulationFrame frame = engine.next();
+        int ticks = 0;
+        while (!frame.isFinished() && ticks < 500) {
+            frame = engine.next();
+            ticks++;
+        }
+        assertTrue(frame.isFinished());
+        assertTrue("new route finished too early: " + ticks, ticks > 25);
+        assertEquals(0.001d, frame.getPoint().getWgsLongitude(), 0.000001d);
+        assertEquals(0.001d, frame.getPoint().getWgsLatitude(), 0.000001d);
+    }
+
+    @Test
     public void switchRoute_rejectsInvalidRoute() {
         RouteSimulationEngine engine = new RouteSimulationEngine(buildEastRoute(), speedConfig(3.0d, 1));
         try {

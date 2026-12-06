@@ -3,16 +3,13 @@ package com.acooldog.toolbox.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,15 +18,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.acooldog.toolbox.R
 import com.acooldog.toolbox.ui.theme.PaodouTheme
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.theme.MochiTheme
 
 object CreatePanelBinding {
     @JvmStatic
@@ -53,41 +49,48 @@ object CreatePanelBinding {
 
 @Composable
 private fun CreateBottomPanel(state: CreatePanelState) {
-    val colors = MiuixTheme.colorScheme
-    val textStyles = MiuixTheme.textStyles
+    val colors = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-            .padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 16.dp)
+            .background(colors.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.route_record_mode_switch),
-                style = textStyles.body2,
+                style = textStyles.subhead,
                 color = colors.onSurface,
                 modifier = Modifier.weight(1f)
             )
-            Switch(
+            MochiSwitch(
                 checked = state.recordMode,
                 onCheckedChange = {
                     state.recordMode = it
                     state.onRecordModeChange?.onValue(it)
                 }
             )
-            IconButton(onClick = { state.onRecordSettings?.run() }) {
-                Icon(
-                    imageVector = Icons.Filled.Settings,
+            MochiIconButton(
+                onClick = { state.onRecordSettings?.run() },
+                style = MochiButtonStyle.Text,
+                size = 36.dp,
+                modifier = Modifier.padding(start = 4.dp),
+            ) {
+                MochiIonicon(
+                    "settings",
                     contentDescription = stringResource(R.string.route_record_setting_title),
-                    tint = colors.primary
+                    tint = colors.primary,
                 )
             }
-            Button(
+            MochiButton(
                 onClick = { state.onRecord?.run() },
                 enabled = state.recordEnabled,
-                colors = ButtonDefaults.buttonColors()
+                style = MochiButtonStyle.Tonal,
+                minHeight = 36.dp,
+                modifier = Modifier.padding(start = 4.dp),
             ) {
-                Text(stringResource(state.recordLabelRes))
+                Text(stringResource(state.recordLabelRes), style = textStyles.subhead)
             }
         }
         Row(
@@ -95,19 +98,19 @@ private fun CreateBottomPanel(state: CreatePanelState) {
                 .fillMaxWidth()
                 .padding(top = 10.dp)
         ) {
-            Button(
+            MochiButton(
                 onClick = { state.onClear?.run() },
                 enabled = state.clearEnabled,
-                colors = ButtonDefaults.buttonColors(),
+                style = MochiButtonStyle.Tonal,
                 modifier = Modifier.weight(1f)
             ) {
                 Text(stringResource(R.string.route_clear_button))
             }
             Spacer(Modifier.width(8.dp))
-            Button(
+            MochiButton(
                 onClick = { state.onSave?.run() },
                 enabled = state.saveEnabled,
-                colors = ButtonDefaults.buttonColorsPrimary(),
+                style = MochiButtonStyle.Filled,
                 modifier = Modifier.weight(1f)
             ) {
                 Text(stringResource(R.string.route_save_button))
@@ -118,22 +121,23 @@ private fun CreateBottomPanel(state: CreatePanelState) {
 
 @Composable
 private fun CreateToolbox(state: CreatePanelState) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MochiTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (state.toolboxVisible) {
-            Card(
-                modifier = Modifier.width(96.dp),
-                colors = CardDefaults.defaultColors(color = colors.surfaceContainer)
+            MochiListCard(
+                modifier = Modifier.width(104.dp),
+                showDividers = false,
             ) {
                 Column(
-                    modifier = Modifier.padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ToolButton(R.string.route_tool_draw, state.drawEnabled, state.onDraw)
                     ToolButton(R.string.route_tool_edit, state.editEnabled, state.onEdit)
                     ToolButton(R.string.route_tool_auto_add, state.autoAddEnabled, state.onAutoAdd)
                     ToolButton(R.string.route_tool_auto_reduce, state.autoReduceEnabled, state.onAutoReduce)
                     ToolButton(R.string.route_tool_smooth_corner, state.smoothEnabled, state.onSmooth)
+                    ToolButton(R.string.route_tool_snap, state.snapEnabled, state.onSnapToggle, state.snapActive)
                     ToolButton(R.string.route_tool_undo, state.undoEnabled, state.onUndo)
                     ToolButton(R.string.route_tool_redo, state.redoEnabled, state.onRedo)
                     if (state.keepVisible) {
@@ -146,25 +150,30 @@ private fun CreateToolbox(state: CreatePanelState) {
             }
             Spacer(Modifier.width(8.dp))
         }
-        IconButton(onClick = { state.onToggleToolbox?.run() }) {
-            Icon(
-                imageVector = if (state.toolboxCollapsed) Icons.Filled.KeyboardArrowRight else Icons.Filled.KeyboardArrowLeft,
+        MochiIconButton(
+            onClick = { state.onToggleToolbox?.run() },
+            style = MochiButtonStyle.Tonal,
+            size = 36.dp,
+        ) {
+            MochiIonicon(
+                if (state.toolboxCollapsed) "chevron-forward" else "chevron-back",
                 contentDescription = stringResource(R.string.route_tool_toggle),
-                tint = colors.primary
+                tint = colors.primary,
             )
         }
     }
 }
 
 @Composable
-private fun ToolButton(labelRes: Int, enabled: Boolean, onClick: Runnable?) {
-    Button(
+private fun ToolButton(labelRes: Int, enabled: Boolean, onClick: Runnable?, active: Boolean = false) {
+    MochiButton(
         onClick = { onClick?.run() },
         enabled = enabled,
-        colors = ButtonDefaults.buttonColors(),
-        minHeight = 36.dp,
+        style = if (active) MochiButtonStyle.Filled else MochiButtonStyle.Text,
+        minHeight = 34.dp,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(stringResource(labelRes), style = MiuixTheme.textStyles.footnote1)
+        Text(stringResource(labelRes), style = MochiTheme.textStyles.footnote)
     }
 }

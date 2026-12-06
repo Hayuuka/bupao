@@ -24,6 +24,8 @@ public final class RouteSimulationEngine {
     private static final double ALTITUDE_SETTLE_EPSILON_METERS = 0.03d;
     private static final double MINIMUM_ROUTE_SEGMENT_DISTANCE_METERS = 0.01d;
     private static final double TRANSITION_SNAP_DISTANCE_METERS = 1.0d;
+    private static final double MINIMUM_ENTRY_REMAINING_METERS = 25d;
+    private static final double MINIMUM_ENTRY_REMAINING_RATIO = 0.02d;
 
     private RouteDefinition routeDefinition;
     private RouteSimulationConfig config;
@@ -227,6 +229,7 @@ public final class RouteSimulationEngine {
         }
 
         List<RoutePoint> points = newRoute.getPoints();
+        double targetDistanceMeters = calculateRouteDistanceMeters(points);
         int entrySegmentIndex;
         double entryProgressMeters;
         RoutePoint entryPoint;
@@ -238,15 +241,26 @@ public final class RouteSimulationEngine {
             entryBearing = bearingDegrees(points.get(0), points.get(1));
         } else {
             NearestEntry nearest = findNearestEntry(lastEmittedPoint, points);
-            entrySegmentIndex = nearest.segmentIndex;
-            entryProgressMeters = nearest.progressMeters;
-            entryPoint = nearest.point;
-            entryBearing = nearest.bearing;
+            double remainingMeters = remainingDistanceFromEntry(points, nearest.segmentIndex, nearest.progressMeters);
+            if (remainingMeters < Math.max(MINIMUM_ENTRY_REMAINING_METERS,
+                    targetDistanceMeters * MINIMUM_ENTRY_REMAINING_RATIO)) {
+                // Entering at the very end of the new route would finish the run almost
+                // immediately; restart from its beginning so the whole route gets run.
+                entrySegmentIndex = 0;
+                entryProgressMeters = 0d;
+                entryPoint = points.get(0);
+                entryBearing = bearingDegrees(points.get(0), points.get(1));
+            } else {
+                entrySegmentIndex = nearest.segmentIndex;
+                entryProgressMeters = nearest.progressMeters;
+                entryPoint = nearest.point;
+                entryBearing = nearest.bearing;
+            }
         }
 
         clearTransition();
         transitionTargetRoute = newRoute;
-        transitionTargetDistanceMeters = calculateRouteDistanceMeters(points);
+        transitionTargetDistanceMeters = targetDistanceMeters;
         transitionEntrySegmentIndex = entrySegmentIndex;
         transitionEntryProgressMeters = entryProgressMeters;
         double bridgeDistance = distanceMeters(lastEmittedPoint, entryPoint);
@@ -311,6 +325,14 @@ public final class RouteSimulationEngine {
         transitionStartSpeedMetersPerSecond = 0d;
         transitionEntrySegmentIndex = 0;
         transitionEntryProgressMeters = 0d;
+    }
+
+    private double remainingDistanceFromEntry(List<RoutePoint> points, int segmentIndex, double progressMeters) {
+        double remaining = 0d;
+        for (int index = Math.max(0, segmentIndex); index < points.size() - 1; index++) {
+            remaining += distanceMeters(points.get(index), points.get(index + 1));
+        }
+        return Math.max(0d, remaining - progressMeters);
     }
 
     private NearestEntry findNearestEntry(RoutePoint origin, List<RoutePoint> points) {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,9 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,22 +32,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.acooldog.toolbox.R
 import com.acooldog.toolbox.ui.theme.PaodouTheme
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlinx.collections.immutable.persistentListOf
+import ui.feice.mochi.basic.MochiButton
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiDialog
+import ui.feice.mochi.basic.MochiDialogAction
+import ui.feice.mochi.basic.MochiDialogActionRole
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSegmentedControl
+import ui.feice.mochi.basic.MochiSwitch
+import ui.feice.mochi.basic.MochiTextField
+import ui.feice.mochi.basic.Text
+import ui.feice.mochi.icons.MochiIonicon
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListRow
+import ui.feice.mochi.theme.MochiTheme
 
 object RunPanelBinding {
     @JvmStatic
@@ -64,21 +63,21 @@ object RunPanelBinding {
 
 @Composable
 fun RunPanel(state: RunPanelState) {
-    val colors = MiuixTheme.colorScheme
-    val textStyles = MiuixTheme.textStyles
+    val colors = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
     val dragThresholdPx = with(LocalDensity.current) { 24.dp.toPx() }
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-            .padding(start = 12.dp, end = 12.dp, bottom = 14.dp)
+            .background(colors.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+            .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp)
+                .height(36.dp)
                 .pointerInput(state.collapsed) {
                     detectVerticalDragGestures(
                         onDragStart = { dragAccum = 0f },
@@ -104,13 +103,17 @@ fun RunPanel(state: RunPanelState) {
             Box(
                 Modifier
                     .size(width = 48.dp, height = 4.dp)
-                    .background(colors.primary.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
+                    .background(colors.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp))
             )
-            IconButton(onClick = { state.onCollapseToggle?.run() }) {
-                Icon(
-                    imageVector = if (state.collapsed) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+            MochiIconButton(
+                onClick = { state.onCollapseToggle?.run() },
+                style = MochiButtonStyle.Text,
+                size = 32.dp,
+            ) {
+                MochiIonicon(
+                    if (state.collapsed) "chevron-up" else "chevron-down",
                     contentDescription = stringResource(R.string.route_panel_handle_label),
-                    tint = colors.onSurfaceContainerVariant
+                    tint = colors.onSurfaceVariant,
                 )
             }
             Spacer(Modifier.weight(1f))
@@ -118,7 +121,7 @@ fun RunPanel(state: RunPanelState) {
 
         Text(
             text = state.routeLabel,
-            style = textStyles.title4,
+            style = textStyles.titleMedium,
             color = colors.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -128,7 +131,7 @@ fun RunPanel(state: RunPanelState) {
         if (state.inTransition) {
             Text(
                 text = stringResource(R.string.route_switch_transitioning),
-                style = textStyles.footnote1,
+                style = textStyles.footnote,
                 color = colors.primary,
                 modifier = Modifier.padding(top = 4.dp)
             )
@@ -137,15 +140,18 @@ fun RunPanel(state: RunPanelState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.route_switch_queue_count, state.queuedCount),
-                    style = textStyles.footnote1,
-                    color = colors.onSurfaceContainerVariant,
+                    style = textStyles.footnote,
+                    color = colors.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(
-                    text = stringResource(R.string.route_switch_clear_queue),
+                MochiButton(
                     onClick = { state.onClearQueue?.run() },
-                    colors = ButtonDefaults.textButtonColorsPrimary()
-                )
+                    style = MochiButtonStyle.Text,
+                    minHeight = 32.dp,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                ) {
+                    Text(stringResource(R.string.route_switch_clear_queue), style = textStyles.footnote)
+                }
             }
         }
 
@@ -158,16 +164,17 @@ fun RunPanel(state: RunPanelState) {
             if (state.mode == 0) {
                 Text(
                     text = stringResource(R.string.route_speed_label),
-                    style = textStyles.footnote1,
-                    color = colors.onSurfaceContainerVariant
+                    style = textStyles.footnote,
+                    color = colors.onSurfaceVariant
                 )
-                TextField(
+                MochiTextField(
                     value = state.speedText,
                     onValueChange = {
                         state.speedText = it
                         state.onSpeedChange?.onValue(it)
                     },
-                    singleLine = true,
+                    clearButton = false,
+                    textStyle = textStyles.subhead,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .padding(start = 4.dp)
@@ -175,23 +182,24 @@ fun RunPanel(state: RunPanelState) {
                 )
                 Text(
                     text = stringResource(R.string.route_speed_unit),
-                    style = textStyles.footnote1,
-                    color = colors.onSurfaceContainerVariant,
+                    style = textStyles.footnote,
+                    color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp)
                 )
             } else {
                 Text(
                     text = stringResource(R.string.route_cadence_label),
-                    style = textStyles.footnote1,
-                    color = colors.onSurfaceContainerVariant
+                    style = textStyles.footnote,
+                    color = colors.onSurfaceVariant
                 )
-                TextField(
+                MochiTextField(
                     value = state.cadenceText,
                     onValueChange = {
                         state.cadenceText = it
                         state.onCadenceChange?.onValue(it)
                     },
-                    singleLine = true,
+                    clearButton = false,
+                    textStyle = textStyles.subhead,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier
                         .padding(start = 4.dp)
@@ -199,35 +207,37 @@ fun RunPanel(state: RunPanelState) {
                 )
                 Text(
                     text = stringResource(R.string.route_cadence_unit),
-                    style = textStyles.footnote1,
-                    color = colors.onSurfaceContainerVariant,
+                    style = textStyles.footnote,
+                    color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp)
                 )
             }
             Spacer(Modifier.weight(1f))
             Text(
                 text = stringResource(R.string.route_loop_label),
-                style = textStyles.footnote1,
-                color = colors.onSurfaceContainerVariant
+                style = textStyles.footnote,
+                color = colors.onSurfaceVariant
             )
-            TextField(
+            MochiTextField(
                 value = state.loopText,
                 onValueChange = {
                     state.loopText = it
                     state.onLoopChange?.onValue(it)
                 },
-                singleLine = true,
+                clearButton = false,
+                textStyle = textStyles.subhead,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier
                     .padding(start = 4.dp)
                     .width(64.dp)
             )
-            Button(
+            MochiButton(
                 onClick = { state.onSettings?.run() },
-                colors = ButtonDefaults.buttonColors(),
+                style = MochiButtonStyle.Tonal,
+                minHeight = 36.dp,
                 modifier = Modifier.padding(start = 8.dp)
             ) {
-                Text(stringResource(R.string.route_params_button))
+                Text(stringResource(R.string.route_params_button), style = textStyles.subhead)
             }
         }
 
@@ -236,17 +246,17 @@ fun RunPanel(state: RunPanelState) {
                 .fillMaxWidth()
                 .padding(top = 10.dp)
         ) {
-            Button(
+            MochiButton(
                 onClick = { state.onLoad?.run() },
-                colors = ButtonDefaults.buttonColors(),
+                style = MochiButtonStyle.Tonal,
                 modifier = Modifier.weight(1f)
             ) {
                 Text(stringResource(R.string.route_pick_button))
             }
             Spacer(Modifier.width(8.dp))
-            Button(
+            MochiButton(
                 onClick = { state.onToggle?.run() },
-                colors = ButtonDefaults.buttonColorsPrimary(),
+                style = MochiButtonStyle.Filled,
                 modifier = Modifier.weight(1f)
             ) {
                 Text(stringResource(state.toggleLabelRes))
@@ -254,33 +264,46 @@ fun RunPanel(state: RunPanelState) {
         }
 
         if (!state.collapsed) {
-            Column(Modifier.padding(top = 8.dp)) {
+            Column(Modifier.padding(top = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.route_mode_label),
-                        style = textStyles.footnote1,
-                        color = colors.onSurfaceContainerVariant
+                        style = textStyles.footnote,
+                        color = colors.onSurfaceVariant
                     )
-                    Button(
-                        onClick = {
-                            state.mode = 0
-                            state.onModeChange?.onValue(0)
+                    MochiSegmentedControl(
+                        selectedIndex = state.mode,
+                        onSelect = {
+                            state.mode = it
+                            state.onModeChange?.onValue(it)
                         },
-                        colors = if (state.mode == 0) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        Text(stringResource(R.string.route_mode_speed))
-                    }
-                    Button(
-                        onClick = {
-                            state.mode = 1
-                            state.onModeChange?.onValue(1)
-                        },
-                        colors = if (state.mode == 1) ButtonDefaults.buttonColorsPrimary() else ButtonDefaults.buttonColors(),
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        Text(stringResource(R.string.route_mode_cadence))
-                    }
+                        items = persistentListOf(
+                            stringResource(R.string.route_mode_speed),
+                            stringResource(R.string.route_mode_cadence),
+                        ),
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.route_speed_float),
+                        style = textStyles.subhead,
+                        color = colors.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MochiSwitch(
+                        checked = state.speedFloat,
+                        onCheckedChange = {
+                            state.speedFloat = it
+                            state.onSpeedFloatChange?.onValue(it)
+                        }
+                    )
                 }
 
                 Row(
@@ -290,40 +313,31 @@ fun RunPanel(state: RunPanelState) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = stringResource(R.string.route_speed_float),
-                        style = textStyles.body2,
+                        text = stringResource(R.string.route_live_edit_switch),
+                        style = textStyles.subhead,
                         color = colors.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    Switch(
-                        checked = state.speedFloat,
+                    MochiSwitch(
+                        checked = state.liveEditChecked,
                         onCheckedChange = {
-                            state.speedFloat = it
-                            state.onSpeedFloatChange?.onValue(it)
+                            state.liveEditChecked = it
+                            state.onLiveEditChange?.onValue(it)
                         }
                     )
                 }
 
-                SwitchPreference(
-                    title = stringResource(R.string.route_live_edit_switch),
-                    checked = state.liveEditChecked,
-                    onCheckedChange = {
-                        state.liveEditChecked = it
-                        state.onLiveEditChange?.onValue(it)
-                    }
-                )
-
                 Text(
                     text = state.editHint,
-                    style = textStyles.footnote1,
-                    color = colors.onSurfaceContainerVariant,
+                    style = textStyles.footnote,
+                    color = colors.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
                 )
 
-                Button(
+                MochiButton(
                     onClick = { state.onLink?.run() },
                     enabled = state.linkEnabled,
-                    colors = ButtonDefaults.buttonColors(),
+                    style = MochiButtonStyle.Tonal,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp)
@@ -334,94 +348,79 @@ fun RunPanel(state: RunPanelState) {
         }
     }
 
-    if (state.pickerVisible) {
-        Dialog(
-            onDismissRequest = { state.pickerVisible = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+    MochiDialog(
+        visible = state.pickerVisible,
+        onDismissRequest = { state.pickerVisible = false },
+        title = stringResource(
+            if (state.pickerSwitchMode) R.string.route_switch_pick_title else R.string.route_pick_title
+        ),
+        message = if (state.pickerSwitchMode) stringResource(R.string.route_switch_pick_summary) else null,
+        dismissOnOutsideTap = true,
+        actions = persistentListOf(
+            MochiDialogAction(
+                label = stringResource(R.string.route_share_cancel),
+                role = MochiDialogActionRole.Cancel,
+                onClick = { state.pickerVisible = false },
+            ),
+        ),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .verticalScroll(rememberScrollState())
         ) {
-            Card(
-                modifier = Modifier.fillMaxWidth(0.92f),
-                colors = CardDefaults.defaultColors(color = colors.surfaceContainer)
-            ) {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        text = stringResource(
-                            if (state.pickerSwitchMode) R.string.route_switch_pick_title else R.string.route_pick_title
-                        ),
-                        style = textStyles.title3,
-                        color = colors.onSurface
-                    )
-                    if (state.pickerSwitchMode) {
-                        Text(
-                            text = stringResource(R.string.route_switch_pick_summary),
-                            style = textStyles.footnote1,
-                            color = colors.onSurfaceContainerVariant,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                    Column(
-                        Modifier
-                            .padding(top = 12.dp)
-                            .heightIn(max = 360.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        state.pickerRoutes.forEach { route ->
-                            if (state.pickerSwitchMode) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = route.label,
-                                        style = textStyles.body2,
-                                        color = colors.onSurface,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(
-                                        text = stringResource(R.string.route_switch_action),
-                                        onClick = {
-                                            state.pickerVisible = false
-                                            state.onSwitchRoute?.onValue(route.id)
-                                        },
-                                        colors = ButtonDefaults.textButtonColorsPrimary()
-                                    )
-                                    TextButton(
-                                        text = stringResource(R.string.route_enqueue_action),
-                                        onClick = {
-                                            state.pickerVisible = false
-                                            state.onEnqueueRoute?.onValue(route.id)
-                                        }
-                                    )
-                                }
-                            } else {
-                                Text(
-                                    text = route.label,
-                                    style = textStyles.body2,
-                                    color = colors.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            state.pickerVisible = false
-                                            state.onPickRoute?.onValue(route.id)
-                                        }
-                                        .padding(vertical = 12.dp)
-                                )
-                            }
-                        }
-                    }
-                    TextButton(
-                        text = stringResource(R.string.route_share_cancel),
-                        onClick = { state.pickerVisible = false },
+            if (state.pickerSwitchMode) {
+                state.pickerRoutes.forEach { route ->
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp)
-                    )
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = route.label,
+                            style = textStyles.subhead,
+                            color = colors.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MochiButton(
+                            onClick = {
+                                state.pickerVisible = false
+                                state.onSwitchRoute?.onValue(route.id)
+                            },
+                            style = MochiButtonStyle.Text,
+                            minHeight = 32.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(stringResource(R.string.route_switch_action), style = textStyles.footnote)
+                        }
+                        MochiButton(
+                            onClick = {
+                                state.pickerVisible = false
+                                state.onEnqueueRoute?.onValue(route.id)
+                            },
+                            style = MochiButtonStyle.Text,
+                            minHeight = 32.dp,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        ) {
+                            Text(stringResource(R.string.route_enqueue_action), style = textStyles.footnote)
+                        }
+                    }
+                }
+            } else {
+                MochiListCard(modifier = Modifier.fillMaxWidth()) {
+                    state.pickerRoutes.forEach { route ->
+                        MochiListRow(
+                            title = route.label,
+                            onClick = {
+                                state.pickerVisible = false
+                                state.onPickRoute?.onValue(route.id)
+                            },
+                        )
+                    }
                 }
             }
         }

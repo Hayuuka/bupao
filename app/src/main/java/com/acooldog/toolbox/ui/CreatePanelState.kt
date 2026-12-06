@@ -19,6 +19,8 @@ class CreatePanelState {
     var autoAddEnabled: Boolean by mutableStateOf(false)
     var autoReduceEnabled: Boolean by mutableStateOf(false)
     var smoothEnabled: Boolean by mutableStateOf(false)
+    var snapEnabled: Boolean by mutableStateOf(false)
+    var snapActive: Boolean by mutableStateOf(false)
     var undoEnabled: Boolean by mutableStateOf(false)
     var redoEnabled: Boolean by mutableStateOf(false)
     var keepVisible: Boolean by mutableStateOf(false)
@@ -34,6 +36,7 @@ class CreatePanelState {
     var onAutoAdd: Runnable? = null
     var onAutoReduce: Runnable? = null
     var onSmooth: Runnable? = null
+    var onSnapToggle: Runnable? = null
     var onUndo: Runnable? = null
     var onRedo: Runnable? = null
     var onKeep: Runnable? = null
