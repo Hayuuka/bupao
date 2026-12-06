@@ -1,6 +1,6 @@
 {
-  "version": "v2.4.1",
-  "name": "跑都不跑 v2.4.1",
-  "body": "修复 GitHub 匿名 API 限流时无法检查更新的问题；保留 v2.4.0 的界面、路线存储、导入导出与性能改进。",
-  "download_url": "https://github.com/caixukun-1-23/-apk-/releases/latest/download/PaDouBuPao_arm64-v8a_release.apk"
+  "version": "v2.5.0",
+  "name": "跑都不跑 v2.5.0",
+  "body": "整体界面迁移到 miuix（HyperOS 风格）UI；新增跑步路线无缝切换：可从当前位置平滑切入新路线，或排队在当前路线完成后自动切换，过渡更自然合理。",
+  "download_url": "https://github.com/Xk233a/bupao/releases/latest/download/PaDouBuPao_arm64-v8a_release.apk"
 }

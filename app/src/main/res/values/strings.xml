@@ -53,6 +53,7 @@
     <!-- 设置界面 -->
     <string name="setting_group_move">移动</string>
     <string name="setting_current_value">"当前值: "</string> <!-- 使用双引号以保留空格 -->
+    <string name="setting_value_confirm">确定</string>
     <string name="setting_joystick">摇杆类型</string>
     <string name="setting_joystick_tips">重启摇杆后生效</string>
     <string name="setting_walk">步行速度(米/秒)</string>
@@ -177,6 +178,16 @@
     <string name="route_start_button">开始模拟</string>
     <string name="route_stop_button">停止模拟</string>
     <string name="route_resume_button">继续模拟</string>
+    <string name="route_pick_title">选择路线</string>
+    <string name="route_switch_pick_title">切换路线</string>
+    <string name="route_switch_pick_summary">切入：从当前位置平滑过渡到新路线；排队：当前路线完成后自动切换。</string>
+    <string name="route_switch_action">切入</string>
+    <string name="route_enqueue_action">排队</string>
+    <string name="route_switch_transitioning">正在平滑过渡到新路线…</string>
+    <string name="route_switch_queue_count">已排队 %d 条路线</string>
+    <string name="route_switch_clear_queue">清空队列</string>
+    <string name="route_switch_started">已开始平滑切入新路线</string>
+    <string name="route_enqueued">已加入路线队列</string>
     <string name="route_simulation_started">路线模拟已启动。</string>
     <string name="route_simulation_paused">路线模拟已暂停。</string>
     <string name="route_simulation_resumed">路线模拟已继续。</string>
