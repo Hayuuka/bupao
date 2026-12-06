@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surfaceBackground">
@@ -11,147 +10,21 @@
         android:layout_height="match_parent"
         android:clickable="true" />
 
-    <LinearLayout
-        android:id="@+id/route_search_container"
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/route_create_top_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginEnd="12dp"
-        android:background="@drawable/bg_cyber_panel"
-        android:elevation="2dp"
-        android:orientation="vertical"
-        android:padding="10dp">
-
-        <SearchView
-            android:id="@+id/route_create_search_view"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:iconifiedByDefault="false"
-            android:queryHint="@string/route_search_placeholder"
-            android:theme="@style/AppTheme.PopupOverlay" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/route_search_hint"
-            android:textColor="@color/textSecondary"
-            android:textSize="12sp" />
-
-        <LinearLayout
-            android:id="@+id/route_search_result_container"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:orientation="vertical"
-            android:visibility="gone">
-
-            <ListView
-                android:id="@+id/route_search_result_list"
-                android:layout_width="match_parent"
-                android:layout_height="160dp"
-                android:divider="@color/surfaceStroke"
-                android:dividerHeight="1dp" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <RadioGroup
-        android:id="@+id/route_create_map_type_group"
-        android:layout_width="92dp"
-        android:layout_height="wrap_content"
-        android:layout_below="@id/route_search_container"
-        android:layout_alignParentEnd="true"
-        android:layout_marginTop="10dp"
-        android:layout_marginEnd="12dp"
-        android:background="@drawable/bg_cyber_panel"
-        android:elevation="2dp"
-        android:orientation="vertical"
-        android:padding="6dp">
-
-        <RadioButton
-            android:id="@+id/route_create_map_normal"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:minHeight="36dp"
-            android:text="@string/map_pic_normal"
-            android:textColor="@color/textPrimary"
-            android:textSize="12sp" />
-
-        <RadioButton
-            android:id="@+id/route_create_map_satellite"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="36dp"
-            android:text="@string/map_pic_sate"
-            android:textColor="@color/textPrimary"
-            android:textSize="12sp" />
-    </RadioGroup>
-
-    <TextView
-        android:id="@+id/route_create_hint"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_below="@id/route_create_map_type_group"
-        android:layout_centerHorizontal="true"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/bg_cyber_chip"
-        android:paddingStart="12dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="6dp"
-        android:text="@string/route_draw_hint"
-        android:textColor="@color/textPrimary" />
+        android:layout_alignParentTop="true" />
 
     <androidx.compose.ui.platform.ComposeView
         android:id="@+id/route_create_toolbox_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_below="@id/route_search_container"
+        android:layout_below="@id/route_create_top_container"
+        android:layout_above="@id/layout_bottom_control"
         android:layout_alignParentStart="true"
         android:layout_marginStart="12dp"
-        android:layout_marginTop="12dp" />
-
-    <TextView
-        android:id="@+id/route_create_selected_point"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_below="@id/route_create_toolbox_container"
-        android:layout_alignStart="@id/route_create_toolbox_container"
-        android:layout_marginTop="8dp"
-        android:background="@drawable/bg_cyber_chip"
-        android:padding="6dp"
-        android:textColor="@color/textPrimary"
-        android:textSize="12sp"
-        android:visibility="gone" />
-
-    <Button
-        android:id="@+id/btn_create_close_route"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_above="@id/layout_bottom_control"
-        android:layout_centerHorizontal="true"
-        android:layout_marginBottom="16dp"
-        android:backgroundTint="@color/colorAccent"
-        android:text="@string/route_close_button"
-        android:textColor="@color/colorOnPrimary"
-        android:visibility="gone" />
-
-    <ImageButton
-        android:id="@+id/btn_create_location"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_above="@+id/layout_bottom_control"
-        android:layout_alignParentEnd="true"
-        android:layout_marginEnd="16dp"
-        android:layout_marginBottom="16dp"
-        android:background="@drawable/bg_cyber_card"
-        android:contentDescription="@string/cur_position"
-        android:padding="8dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_position"
-        android:tint="@color/saberCyan" />
+        android:layout_marginTop="4dp" />
 
     <androidx.compose.ui.platform.ComposeView
         android:id="@+id/layout_bottom_control"

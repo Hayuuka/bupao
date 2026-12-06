@@ -4,4 +4,7 @@
     <string name="route_algorithm_lab_summary">Step algorithm simulator, GPS trajectory generator, sensor consistency validation, and test data management. DEBUG internal builds only. Generated data is not injected into the system.</string>
     <string name="route_algorithm_lab_button">Open Algorithm Validation Lab</string>
     <string name="route_algorithm_lab_disabled">Algorithm validation module is not enabled in this build.</string>
+    <string name="about_title">About</string>
+    <string name="about_repo">Source repository</string>
+    <string name="about_repo_footer">This app is open source. Issues and pull requests are welcome.</string>
 </resources>

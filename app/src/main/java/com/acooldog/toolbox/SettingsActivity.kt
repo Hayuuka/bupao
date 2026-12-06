@@ -1,5 +1,6 @@
 package com.acooldog.toolbox
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,7 +14,10 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             PaodouTheme {
-                SettingsScreen(onBack = { finish() })
+                SettingsScreen(
+                    onBack = { finish() },
+                    onOpenAbout = { startActivity(Intent(this, AboutActivity::class.java)) },
+                )
             }
         }
     }

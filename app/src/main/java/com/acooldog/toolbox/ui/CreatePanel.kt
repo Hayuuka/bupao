@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,16 +22,29 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.acooldog.toolbox.R
 import com.acooldog.toolbox.ui.theme.PaodouTheme
+import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSearchBar
+import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSwitch
 import ui.feice.mochi.basic.Text
 import ui.feice.mochi.icons.MochiIonicon
 import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.theme.MochiTheme
 
 object CreatePanelBinding {
+    @JvmStatic
+    fun bindTop(view: ComposeView, state: CreatePanelState) {
+        view.setContent {
+            PaodouTheme {
+                CreateTopPanel(state)
+            }
+        }
+    }
+
     @JvmStatic
     fun bindBottom(view: ComposeView, state: CreatePanelState) {
         view.setContent {
@@ -48,6 +65,91 @@ object CreatePanelBinding {
 }
 
 @Composable
+private fun CreateTopPanel(state: CreatePanelState) {
+    val colors = MochiTheme.colorScheme
+    val textStyles = MochiTheme.textStyles
+    MochiListCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MochiSearchBar(
+                query = state.searchQuery,
+                onQueryChange = {
+                    state.searchQuery = it
+                    state.onSearchQueryChange?.onValue(it)
+                },
+                placeholder = stringResource(R.string.route_search_placeholder),
+                onSearch = { state.onSearchQueryChange?.onValue(it) },
+                onCancel = {
+                    state.searchQuery = ""
+                    state.onSearchQueryChange?.onValue("")
+                },
+            )
+            if (state.searchResults.isNotEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    state.searchResults.forEachIndexed { index, poi ->
+                        MochiListRow(
+                            title = poi.name,
+                            subtitle = poi.address,
+                            onClick = { state.onSearchPick?.onValue(index) },
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MochiSegmentedControl(
+                    selectedIndex = state.mapType,
+                    onSelect = {
+                        state.mapType = it
+                        state.onMapTypeChange?.onValue(it)
+                    },
+                    items = persistentListOf(
+                        stringResource(R.string.map_pic_normal),
+                        stringResource(R.string.map_pic_sate),
+                    ),
+                )
+                Spacer(Modifier.weight(1f))
+                MochiIconButton(
+                    onClick = { state.onLocate?.run() },
+                    style = MochiButtonStyle.Tonal,
+                    size = 36.dp,
+                ) {
+                    MochiIonicon(
+                        "locate",
+                        contentDescription = stringResource(R.string.cur_position),
+                        tint = colors.primary,
+                    )
+                }
+            }
+            if (state.hintText.isNotEmpty()) {
+                Text(
+                    text = state.hintText,
+                    style = textStyles.footnote,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            if (state.selectedPointText.isNotEmpty()) {
+                Text(
+                    text = state.selectedPointText,
+                    style = textStyles.footnote,
+                    color = colors.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CreateBottomPanel(state: CreatePanelState) {
     val colors = MochiTheme.colorScheme
     val textStyles = MochiTheme.textStyles
@@ -57,6 +159,17 @@ private fun CreateBottomPanel(state: CreatePanelState) {
             .background(colors.surface, RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
             .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp)
     ) {
+        if (state.closeVisible) {
+            MochiButton(
+                onClick = { state.onClose?.run() },
+                style = MochiButtonStyle.Tonal,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+            ) {
+                Text(stringResource(R.string.route_close_button))
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.route_record_mode_switch),
@@ -129,7 +242,11 @@ private fun CreateToolbox(state: CreatePanelState) {
                 showDividers = false,
             ) {
                 Column(
-                    modifier = Modifier.padding(8.dp),
+                    modifier = Modifier
+                        .padding(8.dp)
+                        .fillMaxHeight()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ToolButton(R.string.route_tool_draw, state.drawEnabled, state.onDraw)

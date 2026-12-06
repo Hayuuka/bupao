@@ -101,5 +101,10 @@
             android:exported="false"
             android:label="@string/app_settings"
             android:theme="@style/AppTheme.NoActionBar" />
+        <activity
+            android:name=".AboutActivity"
+            android:exported="false"
+            android:label="@string/about_title"
+            android:theme="@style/AppTheme.NoActionBar" />
     </application>
 </manifest>

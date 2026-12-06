@@ -1,6 +1,6 @@
 {
-  "version": "v2.7.0",
-  "name": "跑都不跑 v2.7.0",
-  "body": "修复切入新路线后立即停止的问题：切入点靠近新路线终点时自动回到路线起点，完整跑完新路线；绘制路线新增“贴附路网”开关，按百度步行规划把画线贴合到路网，失败时回退直线；界面全面改用 mochi-compose 设计（分组卡片、大标题、滑动操作），去掉多余小标题。",
+  "version": "v3.0.0",
+  "name": "不跑 v3.0.0",
+  "body": "应用更名为「不跑」并启用新图标；界面全部统一为 mochi 规范：地图页搜索、地图类型、提示与完成弹窗全部改为 mochi 组件，修复控件相互重叠；新增关于页（含源码仓库地址）。",
   "download_url": "https://github.com/Xk233a/bupao/releases/latest/download/PaDouBuPao_arm64-v8a_release.apk"
 }

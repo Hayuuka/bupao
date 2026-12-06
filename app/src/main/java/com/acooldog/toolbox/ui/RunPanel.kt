@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.acooldog.toolbox.R
@@ -57,6 +59,39 @@ object RunPanelBinding {
             PaodouTheme {
                 RunPanel(state)
             }
+        }
+    }
+
+    @JvmStatic
+    fun bindMask(view: ComposeView) {
+        view.setContent {
+            PaodouTheme {
+                RunPrivacyMask()
+            }
+        }
+    }
+}
+
+@Composable
+private fun RunPrivacyMask() {
+    val colors = MochiTheme.colorScheme
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.surface),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(24.dp),
+        ) {
+            MochiIonicon("lock-closed", size = 40.dp, tint = colors.onSurfaceVariant)
+            Text(
+                text = stringResource(R.string.route_privacy_overlay_message),
+                style = MochiTheme.textStyles.titleMedium.copy(textAlign = TextAlign.Center),
+                color = colors.onSurface,
+                modifier = Modifier.padding(top = 12.dp),
+            )
         }
     }
 }
@@ -347,6 +382,22 @@ fun RunPanel(state: RunPanelState) {
             }
         }
     }
+
+    MochiDialog(
+        visible = state.completionVisible,
+        onDismissRequest = {},
+        title = stringResource(R.string.route_link_completed_title),
+        message = stringResource(R.string.route_link_completed_message),
+        dismissOnOutsideTap = false,
+        dismissOnBack = false,
+        actions = persistentListOf(
+            MochiDialogAction(
+                label = stringResource(R.string.route_link_completed_acknowledge),
+                role = MochiDialogActionRole.Primary,
+                onClick = { state.onCompletionAck?.run() },
+            ),
+        ),
+    )
 
     MochiDialog(
         visible = state.pickerVisible,

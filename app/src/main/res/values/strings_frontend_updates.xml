@@ -53,12 +53,12 @@
     <string name="app_entry_notice_known">我知道了</string>
     <string name="app_entry_notice_open_bilibili">打开 Bilibili</string>
     <string name="app_entry_notice_group_copied">QQ群号已复制</string>
-    <string name="app_bilibili_notice_text">跑都不跑</string>
+    <string name="app_bilibili_notice_text">不跑</string>
     <string name="app_bilibili_url">https://space.bilibili.com/1492911803?spm_id_from=333.1007.0.0</string>
     <string name="app_error_agreement_dialog_title">请先确认协议</string>
     <string name="app_error_agreement_dialog_message">继续进入主页前，请先阅读并勾选用户协议与免责声明。</string>
     <string name="app_error_agreement_dialog_button">我知道了</string>
-    <string name="welcome_splash_title">跑都不跑</string>
+    <string name="welcome_splash_title">不跑</string>
     <string name="welcome_splash_subtitle">绘制路线 · 路线模拟</string>
     <string name="legal_consent_message">继续使用前，请先阅读并同意以下内容：</string>
     <string name="legal_consent_link_text">查看《用户协议》与《免责声明》</string>

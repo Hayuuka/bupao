@@ -28,7 +28,7 @@ import ui.feice.mochi.navigation.MochiCompactTitleScaffold
 private data class EditingField(val key: String, val titleResId: Int)
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
     var revision by remember { mutableIntStateOf(0) }
@@ -155,6 +155,12 @@ fun SettingsScreen(onBack: () -> Unit) {
                 MochiListRow(
                     title = stringResource(R.string.setting_version),
                     value = GoUtils.getVersionName(context).orEmpty(),
+                )
+                MochiListRow(
+                    title = stringResource(R.string.about_title),
+                    leading = { MochiIonicon("information-circle") },
+                    chevron = true,
+                    onClick = onOpenAbout,
                 )
             }
     }

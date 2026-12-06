@@ -89,10 +89,6 @@ import java.util.concurrent.Executors;
 public class RouteCreateActivity extends BaseActivity {
     public static final String EXTRA_EDIT_ROUTE_ID = "edit_route_id";
 
-    private static final String POI_NAME = "poi_name";
-    private static final String POI_ADDRESS = "poi_address";
-    private static final String POI_LONGITUDE = "poi_longitude";
-    private static final String POI_LATITUDE = "poi_latitude";
     private static final String PREF_ROUTE_RECORD_INTERVAL_SECONDS = "pref_route_record_interval_seconds";
     private static final String PREF_ROUTE_CREATE = "route_create_prefs";
     private static final String MARKER_INDEX_KEY = "marker_index";
@@ -121,11 +117,6 @@ public class RouteCreateActivity extends BaseActivity {
     private boolean snapPending;
     private LatLng pendingSnapTarget;
     private String currentCity = "";
-    private LinearLayout searchResultContainer;
-    private ListView searchResultList;
-    private TextView routeHintView;
-    private TextView selectedPointView;
-    private Button closeRouteButton;
     private CreatePanelState createState;
     private boolean isRecording;
     private boolean hasCenteredOnLocation;
@@ -235,8 +226,8 @@ public class RouteCreateActivity extends BaseActivity {
         baiduMap.setOnMapClickListener(new BaiduMap.OnMapClickListener() {
             @Override
             public void onMapClick(LatLng latLng) {
-                if (searchResultContainer != null) {
-                    searchResultContainer.setVisibility(View.GONE);
+                if (createState != null) {
+                    createState.setSearchResults(java.util.Collections.emptyList());
                 }
                 if (isRecordModeEnabled()) {
                     return;
@@ -305,12 +296,6 @@ public class RouteCreateActivity extends BaseActivity {
     }
 
     private void initButtons() {
-        routeHintView = findViewById(R.id.route_create_hint);
-        selectedPointView = findViewById(R.id.route_create_selected_point);
-        closeRouteButton = findViewById(R.id.btn_create_close_route);
-        ImageButton locationButton = findViewById(R.id.btn_create_location);
-        RadioGroup mapTypeGroup = findViewById(R.id.route_create_map_type_group);
-
         createState = new CreatePanelState();
         createState.setRecordLabelRes(R.string.route_record_start_button);
         createState.setOnClear(() -> {
@@ -358,49 +343,42 @@ public class RouteCreateActivity extends BaseActivity {
             toolboxCollapsed = !toolboxCollapsed;
             updateCreateModeUi();
         });
-        CreatePanelBinding.bindBottom(findViewById(R.id.layout_bottom_control), createState);
-        CreatePanelBinding.bindToolbox(findViewById(R.id.route_create_toolbox_container), createState);
-
-        mapTypeGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            if (checkedId == R.id.route_create_map_normal) {
-                baiduMap.setMapType(BaiduMap.MAP_TYPE_NORMAL);
-            } else if (checkedId == R.id.route_create_map_satellite) {
-                baiduMap.setMapType(BaiduMap.MAP_TYPE_SATELLITE);
+        createState.setOnClose(this::closeCurrentRoute);
+        createState.setOnLocate(this::moveToCurrentLocation);
+        createState.setOnMapTypeChange(type ->
+                baiduMap.setMapType(type == 0 ? BaiduMap.MAP_TYPE_NORMAL : BaiduMap.MAP_TYPE_SATELLITE));
+        createState.setOnSearchQueryChange(query -> {
+            if (TextUtils.isEmpty(query)) {
+                createState.setSearchResults(java.util.Collections.emptyList());
+            } else {
+                requestPoiSearch(query);
             }
         });
-
-        closeRouteButton.setOnClickListener(v -> closeCurrentRoute());
-        locationButton.setOnClickListener(v -> moveToCurrentLocation());
+        createState.setOnSearchPick(index -> {
+            List<CreatePanelState.PoiItem> results = createState.getSearchResults();
+            if (index < 0 || index >= results.size()) {
+                return;
+            }
+            CreatePanelState.PoiItem item = results.get(index);
+            baiduMap.animateMapStatus(MapStatusUpdateFactory.newLatLngZoom(
+                    new LatLng(item.latitude, item.longitude), DEFAULT_ZOOM_LEVEL));
+            createState.setSearchResults(java.util.Collections.emptyList());
+        });
+        CreatePanelBinding.bindTop(findViewById(R.id.route_create_top_container), createState);
+        CreatePanelBinding.bindBottom(findViewById(R.id.layout_bottom_control), createState);
+        CreatePanelBinding.bindToolbox(findViewById(R.id.route_create_toolbox_container), createState);
     }
 
     private void initSearch() {
-        SearchView searchView = findViewById(R.id.route_create_search_view);
-        searchResultContainer = findViewById(R.id.route_search_result_container);
-        searchResultList = findViewById(R.id.route_search_result_list);
         poiSearch = PoiSearch.newInstance();
         poiSearch.setOnGetPoiSearchResultListener(new OnGetPoiSearchResultListener() {
             @Override
             public void onGetPoiResult(PoiResult poiResult) {
                 if (poiResult == null || poiResult.getAllPoi() == null) {
-                    searchResultContainer.setVisibility(View.GONE);
+                    createState.setSearchResults(java.util.Collections.emptyList());
                     return;
                 }
-
-                List<Map<String, Object>> data = getPoiResultList(poiResult.getAllPoi());
-                if (data.isEmpty()) {
-                    searchResultContainer.setVisibility(View.GONE);
-                    return;
-                }
-
-                SimpleAdapter adapter = new SimpleAdapter(
-                        RouteCreateActivity.this,
-                        data,
-                        R.layout.search_poi_item,
-                        new String[]{POI_NAME, POI_ADDRESS, POI_LONGITUDE, POI_LATITUDE},
-                        new int[]{R.id.poi_name, R.id.poi_address, R.id.poi_longitude, R.id.poi_latitude}
-                );
-                searchResultList.setAdapter(adapter);
-                searchResultContainer.setVisibility(View.VISIBLE);
+                createState.setSearchResults(buildPoiItems(poiResult.getAllPoi()));
             }
 
             @Override
@@ -416,32 +394,6 @@ public class RouteCreateActivity extends BaseActivity {
             @Override
             public void onGetPoiIndoorResult(PoiIndoorResult poiIndoorResult) {
                 // No-op.
-            }
-        });
-
-        searchResultList.setOnItemClickListener((parent, view, position, id) -> {
-            String lng = ((TextView) view.findViewById(R.id.poi_longitude)).getText().toString();
-            String lat = ((TextView) view.findViewById(R.id.poi_latitude)).getText().toString();
-            LatLng target = new LatLng(Double.parseDouble(lat), Double.parseDouble(lng));
-            baiduMap.animateMapStatus(MapStatusUpdateFactory.newLatLngZoom(target, DEFAULT_ZOOM_LEVEL));
-            searchResultContainer.setVisibility(View.GONE);
-        });
-
-        searchView.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
-            @Override
-            public boolean onQueryTextSubmit(String query) {
-                requestPoiSearch(query);
-                return true;
-            }
-
-            @Override
-            public boolean onQueryTextChange(String newText) {
-                if (TextUtils.isEmpty(newText)) {
-                    searchResultContainer.setVisibility(View.GONE);
-                    return true;
-                }
-                requestPoiSearch(newText);
-                return true;
             }
         });
     }
@@ -538,27 +490,26 @@ public class RouteCreateActivity extends BaseActivity {
                             .isReturnAddr(true)
             );
         } catch (Exception ignored) {
-            searchResultContainer.setVisibility(View.GONE);
+            createState.setSearchResults(java.util.Collections.emptyList());
         }
     }
 
     @NonNull
-    private List<Map<String, Object>> getPoiResultList(List<PoiInfo> poiInfos) {
-        List<Map<String, Object>> data = new ArrayList<>();
+    private List<CreatePanelState.PoiItem> buildPoiItems(List<PoiInfo> poiInfos) {
+        List<CreatePanelState.PoiItem> data = new ArrayList<>();
         for (PoiInfo info : poiInfos) {
             if (info == null || info.location == null) {
                 continue;
             }
-
-            Map<String, Object> poiItem = new HashMap<>();
-            poiItem.put(POI_NAME, info.name == null ? "" : info.name);
             String city = info.city == null ? "" : info.city;
             String area = info.area == null ? "" : info.area;
             String address = info.address == null ? "" : info.address;
-            poiItem.put(POI_ADDRESS, (city + " " + area + " " + address).trim());
-            poiItem.put(POI_LONGITUDE, String.valueOf(info.location.longitude));
-            poiItem.put(POI_LATITUDE, String.valueOf(info.location.latitude));
-            data.add(poiItem);
+            data.add(new CreatePanelState.PoiItem(
+                    info.name == null ? "" : info.name,
+                    (city + " " + area + " " + address).trim(),
+                    info.location.latitude,
+                    info.location.longitude
+            ));
         }
         return data;
     }
@@ -635,7 +586,7 @@ public class RouteCreateActivity extends BaseActivity {
         if (actionBar != null) {
             actionBar.setTitle(R.string.route_edit_title);
         }
-        routeHintView.setText(R.string.route_edit_loaded);
+        createState.setHintText(getString(R.string.route_edit_loaded));
     }
 
     @Nullable
@@ -1071,14 +1022,12 @@ public class RouteCreateActivity extends BaseActivity {
         createState.setRecordLabelRes(isRecording ? R.string.route_record_stop_button : R.string.route_record_start_button);
         createState.setClearEnabled(!isRecording);
         createState.setSaveEnabled(!isRecording);
-        if (closeRouteButton != null) {
-            boolean showCloseRoute = !isRecording
-                    && !recordModeEnabled
-                    && toolMode == TOOL_MODE_DRAW
-                    && closeRoutePromptVisible
-                    && canCloseCurrentRoute();
-            closeRouteButton.setVisibility(showCloseRoute ? View.VISIBLE : View.GONE);
-        }
+        boolean showCloseRoute = !isRecording
+                && !recordModeEnabled
+                && toolMode == TOOL_MODE_DRAW
+                && closeRoutePromptVisible
+                && canCloseCurrentRoute();
+        createState.setCloseVisible(showCloseRoute);
 
         boolean showToolbox = !recordModeEnabled && !isRecording && !toolboxCollapsed;
         createState.setToolboxVisible(showToolbox);
@@ -1096,32 +1045,24 @@ public class RouteCreateActivity extends BaseActivity {
         boolean showSelectedActions = showToolbox && toolMode == TOOL_MODE_EDIT && selectedPointIndex >= 0;
         createState.setKeepVisible(showSelectedActions);
         createState.setDeleteVisible(showSelectedActions);
-        if (selectedPointView != null) {
-            if (showSelectedActions) {
-                selectedPointView.setVisibility(View.VISIBLE);
-                selectedPointView.setText(getString(R.string.route_selected_point_format, selectedPointIndex + 1));
-            } else {
-                selectedPointView.setVisibility(View.GONE);
-            }
-        }
+        createState.setSelectedPointText(showSelectedActions
+                ? getString(R.string.route_selected_point_format, selectedPointIndex + 1)
+                : "");
 
-        if (routeHintView == null) {
-            return;
-        }
         if (isRecording) {
-            routeHintView.setText(getString(R.string.route_record_hint_active, viewModel.getCurrentPoints().size()));
+            createState.setHintText(getString(R.string.route_record_hint_active, viewModel.getCurrentPoints().size()));
         } else if (recordModeEnabled) {
-            routeHintView.setText(getString(R.string.route_record_hint_idle, recordIntervalSeconds));
+            createState.setHintText(getString(R.string.route_record_hint_idle, recordIntervalSeconds));
         } else if (toolMode == TOOL_MODE_EDIT) {
-            routeHintView.setText(selectedPointIndex >= 0
+            createState.setHintText(selectedPointIndex >= 0
                     ? getString(R.string.route_edit_selected_click_hint, selectedPointIndex + 1)
                     : getString(R.string.route_edit_mode_click_hint));
         } else if (closeRoutePromptVisible && canCloseCurrentRoute()) {
-            routeHintView.setText(R.string.route_close_hint);
+            createState.setHintText(getString(R.string.route_close_hint));
         } else if (!TextUtils.isEmpty(editingRouteId)) {
-            routeHintView.setText(R.string.route_draw_mode_hint);
+            createState.setHintText(getString(R.string.route_draw_mode_hint));
         } else {
-            routeHintView.setText(R.string.route_draw_hint);
+            createState.setHintText(getString(R.string.route_draw_hint));
         }
     }
 

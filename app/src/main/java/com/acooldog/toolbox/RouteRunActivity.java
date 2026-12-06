@@ -148,7 +148,6 @@ public class RouteRunActivity extends BaseActivity {
     private boolean routeEditTapCandidate;
     private boolean suppressNextRouteEditTap;
     private View privacyMaskPanel;
-    private TextView privacyMaskText;
     private ExecutorService ioExecutor;
     private SimulationPrefsStore prefsStore;
     private SendNfcPayloadUseCase sendNfcPayloadUseCase;
@@ -206,7 +205,6 @@ public class RouteRunActivity extends BaseActivity {
     private boolean completionNoticePending;
     private String selectedRouteIdForEditState;
     private RouteDefinition originalEditableRouteDefinition;
-    private View completionOverlay;
     private WindowManager floatingWindowManager;
     private FrameLayout floatingWindowRoot;
     private MapView floatingWindowMapView;
@@ -294,7 +292,6 @@ public class RouteRunActivity extends BaseActivity {
         baiduMap = mapView.getMap();
         bottomControlLayout = findViewById(R.id.layout_run_bottom_control);
         privacyMaskPanel = findViewById(R.id.route_privacy_mask_panel);
-        privacyMaskText = findViewById(R.id.route_privacy_mask_text);
         ioExecutor = Executors.newSingleThreadExecutor();
         prefsStore = new SimulationPrefsStore(getApplicationContext());
         sendNfcPayloadUseCase = new SendNfcPayloadUseCase(new AndroidNfcPayloadDispatcher());
@@ -304,7 +301,6 @@ public class RouteRunActivity extends BaseActivity {
         vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         routeEditTapSlopPx = ViewConfiguration.get(this).getScaledTouchSlop();
         routeEditRouteHitSlopPx = Math.round(dp(ROUTE_INSERT_SCREEN_HIT_SLOP_DP));
-        completionOverlay = findViewById(R.id.route_completion_overlay);
 
         panelState = new RunPanelState();
         panelState.setRouteLabel(getString(R.string.route_current_none));
@@ -338,13 +334,14 @@ public class RouteRunActivity extends BaseActivity {
         panelState.setOnEnqueueRoute(this::enqueueSimulationRouteFromPicker);
         panelState.setOnClearQueue(() -> viewModel.clearSimulationRouteQueue());
         RunPanelBinding.bind((ComposeView) bottomControlLayout, panelState);
+        RunPanelBinding.bindMask((ComposeView) privacyMaskPanel);
+        panelState.setOnCompletionAck(this::acknowledgeCompletionNotice);
 
         setupRouteEditingInteractions();
         restoreSimulationPrefs();
         panelCollapsed = true;
         updatePanelCollapsedState();
         capturePendingNfcPayload(getIntent());
-        bindCompletionOverlay();
         updateLiveRouteEditHint();
 
         observeViewModel();
@@ -1099,7 +1096,7 @@ public class RouteRunActivity extends BaseActivity {
         if (event == null || !liveRouteEditEnabled || !liveRouteEditVerticesVisible) {
             return false;
         }
-        if (completionOverlay != null && completionOverlay.getVisibility() == View.VISIBLE) {
+        if (panelState != null && panelState.getCompletionVisible()) {
             return false;
         }
         if (privacyMaskPanel != null && privacyMaskPanel.getVisibility() == View.VISIBLE) {
@@ -1589,7 +1586,6 @@ public class RouteRunActivity extends BaseActivity {
     private void updatePrivacyMask(@Nullable RouteDefinition routeDefinition) {
         boolean shouldMask = routeDefinition != null && routeDefinition.shouldMaskMapForSimulation();
         privacyMaskPanel.setVisibility(shouldMask ? View.VISIBLE : View.GONE);
-        privacyMaskText.setText(R.string.route_privacy_overlay_message);
     }
 
     private String buildRouteLabel(RouteDefinition routeDefinition) {
@@ -3200,19 +3196,6 @@ public class RouteRunActivity extends BaseActivity {
         }
     }
 
-    private void bindCompletionOverlay() {
-        if (completionOverlay == null) {
-            return;
-        }
-        completionOverlay.setOnClickListener(v -> {
-            // Block touches to the map while completion prompt is visible.
-        });
-        View ackButton = findViewById(R.id.route_completion_ack_button);
-        if (ackButton != null) {
-            ackButton.setOnClickListener(v -> acknowledgeCompletionNotice());
-        }
-    }
-
     private void showPendingCompletionNoticeIfPossible() {
         if (!completionNoticePending) {
             return;
@@ -3229,15 +3212,14 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private void showCompletionOverlay() {
-        if (completionOverlay != null) {
-            completionOverlay.setVisibility(View.VISIBLE);
-            completionOverlay.bringToFront();
+        if (panelState != null) {
+            panelState.setCompletionVisible(true);
         }
     }
 
     private void hideCompletionOverlay() {
-        if (completionOverlay != null) {
-            completionOverlay.setVisibility(View.GONE);
+        if (panelState != null) {
+            panelState.setCompletionVisible(false);
         }
     }
 
@@ -3722,7 +3704,7 @@ public class RouteRunActivity extends BaseActivity {
     }
 
     private void replayCompletionReminder() {
-        if (completionOverlay == null || completionOverlay.getVisibility() != View.VISIBLE) {
+        if (panelState == null || !panelState.getCompletionVisible()) {
             return;
         }
         Uri ringtoneUri = TextUtils.isEmpty(prefsStore.getRouteReminderToneUri())

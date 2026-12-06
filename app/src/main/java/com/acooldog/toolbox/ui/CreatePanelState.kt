@@ -6,6 +6,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 class CreatePanelState {
+    class PoiItem(
+        @JvmField val name: String,
+        @JvmField val address: String,
+        @JvmField val latitude: Double,
+        @JvmField val longitude: Double,
+    )
+
+    var searchQuery: String by mutableStateOf("")
+    var searchResults: List<PoiItem> by mutableStateOf(emptyList())
+    var mapType: Int by mutableIntStateOf(0)
+    var hintText: String by mutableStateOf("")
+    var selectedPointText: String by mutableStateOf("")
+    var closeVisible: Boolean by mutableStateOf(false)
+
     var recordMode: Boolean by mutableStateOf(false)
     var recordEnabled: Boolean by mutableStateOf(false)
     var recordLabelRes: Int by mutableIntStateOf(0)
@@ -28,6 +42,11 @@ class CreatePanelState {
 
     var onClear: Runnable? = null
     var onSave: Runnable? = null
+    var onClose: Runnable? = null
+    var onLocate: Runnable? = null
+    var onSearchQueryChange: RunPanelStringCallback? = null
+    var onSearchPick: RunPanelIntCallback? = null
+    var onMapTypeChange: RunPanelIntCallback? = null
     var onRecord: Runnable? = null
     var onRecordSettings: Runnable? = null
     var onRecordModeChange: RunPanelBooleanCallback? = null

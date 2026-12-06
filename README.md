@@ -1,6 +1,6 @@
-# 跑都不跑
+# 不跑
 
-当前版本：**v2.7.0**（versionCode 20700）
+当前版本：**v3.0.0**（versionCode 30000）
 
 独立包名：`com.xkstudio.bupao`
 
@@ -24,7 +24,7 @@ https://api.github.com/repos/Xk233a/bupao/releases/latest
 
 | 操作 | 要改的 |
 |---|---|
-| 发当前这一版 | 打 tag `v2.7.0`，把 APK 传到这个 Release |
+| 发当前这一版 | 打 tag `v3.0.0`，把 APK 传到这个 Release |
 | 以后发新版 | 先递增 versionName 和 versionCode，再打同名 tag 上传 APK |
 
 ## 打开工程
@@ -37,6 +37,6 @@ Android Studio 打开本目录，不要只打开 `app`。
 
 ## 运行前
 
-1. 开发者选项 → 模拟位置应用 → 跑都不跑
+1. 开发者选项 → 模拟位置应用 → 不跑
 2. 授予定位权限
 3. 先绘制并保存路线，再去路线模拟
