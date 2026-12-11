@@ -445,7 +445,9 @@ public class RouteRunActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
-        mysteryRuntimeController.onDestroy();
+        if (mysteryRuntimeController != null) {
+            mysteryRuntimeController.onDestroy();
+        }
         if (mysterySettingsSectionController != null) {
             mysterySettingsSectionController.onDismiss();
         }
@@ -2401,7 +2403,10 @@ public class RouteRunActivity extends BaseActivity {
                     networkSimulationEnabled
             );
             persistSimulationPrefsWithRatio(ratioNumerator);
-            mysteryRuntimeController.onConfigUpdated(MysteryPrefsBridge.save(prefsStore, mysterySettingsSectionController.collectConfig()));
+            if (mysterySettingsSectionController != null) {
+                mysteryRuntimeController.onConfigUpdated(MysteryPrefsBridge.save(
+                        prefsStore, mysterySettingsSectionController.collectConfig()));
+            }
             applySimulationConfigHotIfPossible();
             if (serviceBinder != null) {
                 serviceBinder.reloadSimulationSettings();

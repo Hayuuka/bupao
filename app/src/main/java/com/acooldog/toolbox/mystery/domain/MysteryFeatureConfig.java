@@ -1,7 +1,9 @@
 package com.acooldog.toolbox.mystery.domain;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
 public final class MysteryFeatureConfig {
     private final boolean enabled;
@@ -16,7 +18,13 @@ public final class MysteryFeatureConfig {
             List<CheckpointRouteMapping> mappings) {
         this.enabled = enabled;
         this.entryPolicy = entryPolicy == null ? MysteryEntryPolicy.NEAREST_POINT : entryPolicy;
-        this.mappings = mappings == null ? Collections.emptyList() : List.copyOf(mappings);
+        if (mappings == null) {
+            this.mappings = Collections.emptyList();
+        } else {
+            List<CheckpointRouteMapping> copy = new ArrayList<>(mappings);
+            copy.forEach(Objects::requireNonNull);
+            this.mappings = Collections.unmodifiableList(copy);
+        }
     }
 
     public boolean isEnabled() {

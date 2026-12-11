@@ -1,5 +1,6 @@
 package com.acooldog.toolbox.mystery.domain;
 
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -119,7 +120,7 @@ public final class MysteryAutoSwitchStateMachine {
     }
 
     public synchronized Set<String> getHandledCompletedCheckpoints() {
-        return Set.copyOf(handledCompletedCheckpoints);
+        return Collections.unmodifiableSet(new HashSet<>(handledCompletedCheckpoints));
     }
 
     private boolean confirm(MysteryRouteSwitchAction candidate) {

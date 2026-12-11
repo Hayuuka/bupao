@@ -1,7 +1,10 @@
 package com.acooldog.toolbox.mystery.domain;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -10,12 +13,16 @@ import java.util.regex.Pattern;
 
 /** 接收底部卡片裁剪区域的 OCR 行，保留视觉顺序及同行右侧的状态片段。 */
 public final class CheckpointTextParser {
-    private static final Pattern WHITESPACE = Pattern.compile("(?U)\\s+");
-    private static final Pattern COMPLETED_SUFFIX = Pattern.compile("(?U)已\\s*打\\s*卡\\s*$");
+    // 显式覆盖 Unicode 空白，兼容 Android ICU 和 JVM 的正则语法。
+    private static final String SPACE = "[\\s\\p{Z}\\u0085]";
+    private static final Pattern WHITESPACE = Pattern.compile(SPACE + "+");
+    private static final Pattern EDGE_WHITESPACE = Pattern.compile("^" + SPACE + "+|" + SPACE + "+$");
+    private static final Pattern COMPLETED_SUFFIX = Pattern.compile(
+            "已" + SPACE + "*打" + SPACE + "*卡" + SPACE + "*$");
     private static final Pattern LEADING_ICONS = Pattern.compile(
-            "(?U)^(?:[✓✔√●○◎◉©®•·]\\s*|[\\p{P}\\p{S}]\\s+)+");
-    private static final Set<String> BUTTONS = Set.of(
-            "开始乐跑", "长按暂停", "继续", "结束", "暂停", "继续乐跑", "结束乐跑");
+            "^(?:[✓✔√●○◎◉©®•·]" + SPACE + "*|[\\p{P}\\p{S}]" + SPACE + "+)+");
+    private static final Set<String> BUTTONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "开始乐跑", "长按暂停", "继续", "结束", "暂停", "继续乐跑", "结束乐跑")));
 
     private final MysteryFeatureConfig config;
 
@@ -116,8 +123,8 @@ public final class CheckpointTextParser {
     }
 
     private static String cleanName(String text) {
-        String name = stripDistanceSuffix(text.trim()).trim();
-        return LEADING_ICONS.matcher(name).replaceFirst("").trim();
+        String name = EDGE_WHITESPACE.matcher(stripDistanceSuffix(text)).replaceAll("");
+        return LEADING_ICONS.matcher(name).replaceFirst("");
     }
 
     private static String stripDistanceSuffix(String text) {

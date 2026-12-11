@@ -6,8 +6,10 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class CheckpointTextParserTest {
     private static final String LIBRARY = "图书馆门口台阶处";
@@ -79,6 +81,28 @@ public class CheckpointTextParserTest {
 
         assertEquals(List.of(LIBRARY), snapshot.getCompletedCheckpoints());
         assertTrue(snapshot.getActiveCheckpoints().isEmpty());
+    }
+
+    @Test
+    public void cleansNamesAndStatusesWithMixedWhitespace() {
+        CheckpointCardSnapshot snapshot = parseLines(
+                "\u3000★\u00A0 " + LIBRARY + " \u3000（距 离\u3000你12米）\u3000",
+                "✓\u3000 操场北门\u00A0 已\u3000打 卡\u00A0", "长\u3000按 暂停");
+
+        assertTrue(snapshot.isRecognizedRunCard());
+        assertEquals(List.of(LIBRARY), snapshot.getActiveCheckpoints());
+        assertEquals(List.of("操场北门"), snapshot.getCompletedCheckpoints());
+    }
+
+    @Test
+    public void parserPatternsDoNotUseUnsupportedUnicodeFlag() throws IllegalAccessException {
+        for (Field field : CheckpointTextParser.class.getDeclaredFields()) {
+            if (field.getType() == Pattern.class) {
+                field.setAccessible(true);
+                Pattern pattern = (Pattern) field.get(null);
+                assertFalse(pattern.pattern(), pattern.pattern().contains("(?U)"));
+            }
+        }
     }
 
     @Test
