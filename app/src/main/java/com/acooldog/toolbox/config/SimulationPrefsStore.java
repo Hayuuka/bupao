@@ -25,6 +25,8 @@ public final class SimulationPrefsStore {
     public static final int MIN_LOCATION_UPDATE_INTERVAL_MS = 100;
     public static final int MAX_LOCATION_UPDATE_INTERVAL_MS = 2000;
     public static final boolean DEFAULT_NETWORK_SIMULATION_ENABLED = true;
+    public static final String MYSTERY_ENTRY_NEAREST = "nearest_point";
+    public static final String MYSTERY_ENTRY_START = "route_start";
 
     private static final String PREFS_NAME = "simulation_prefs_store";
     private static final String KEY_ROUTE_MODE = "route_mode";
@@ -59,11 +61,24 @@ public final class SimulationPrefsStore {
     private static final String KEY_NFC_PACKAGE = "nfc_package";
     private static final String KEY_NFC_SOURCE = "nfc_source";
     private static final String KEY_NFC_SAVED_CONFIGS = "nfc_saved_configs";
+    private static final String KEY_MYSTERY_ENABLED = "route_mystery_enabled";
+    private static final String KEY_MYSTERY_ENTRY_POLICY = "route_mystery_entry_policy";
+    private static final String KEY_MYSTERY_MAPPINGS_JSON = "route_mystery_mappings_json";
 
     private final SharedPreferences preferences;
 
     public SimulationPrefsStore(Context context) {
         preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    public static final class MysteryMappingRecord {
+        public final String checkpointName;
+        public final String routeId;
+
+        public MysteryMappingRecord(String checkpointName, String routeId) {
+            this.checkpointName = checkpointName == null ? "" : checkpointName.trim();
+            this.routeId = routeId == null ? "" : routeId.trim();
+        }
     }
 
     public String getRouteSpeed() {
@@ -400,12 +415,95 @@ public final class SimulationPrefsStore {
         preferences.edit().putString(KEY_NFC_SAVED_CONFIGS, array.toString()).apply();
     }
 
+    public boolean isMysteryEnabled() {
+        return preferences.getBoolean(KEY_MYSTERY_ENABLED, false);
+    }
+
+    public String getMysteryEntryPolicy() {
+        String value = preferences.getString(KEY_MYSTERY_ENTRY_POLICY, MYSTERY_ENTRY_NEAREST);
+        return normalizeMysteryEntryPolicy(value);
+    }
+
+    public List<MysteryMappingRecord> getMysteryMappings() {
+        List<MysteryMappingRecord> mappings = new ArrayList<>();
+        String raw = preferences.getString(KEY_MYSTERY_MAPPINGS_JSON, "");
+        try {
+            JSONArray array = new JSONArray(raw);
+            for (int index = 0; index < array.length(); index++) {
+                JSONObject item = array.optJSONObject(index);
+                if (item == null) {
+                    continue;
+                }
+                MysteryMappingRecord mapping = new MysteryMappingRecord(
+                        item.optString("checkpointName", ""),
+                        item.optString("routeId", "")
+                );
+                if (!mapping.checkpointName.isEmpty() && !mapping.routeId.isEmpty()) {
+                    mappings.add(mapping);
+                }
+            }
+        } catch (Exception ignored) {
+            // Ignore invalid cached data and treat as empty.
+        }
+        return mappings;
+    }
+
+    public void saveMysterySettings(
+            boolean enabled,
+            String entryPolicy,
+            List<MysteryMappingRecord> mappings
+    ) {
+        List<MysteryMappingRecord> filteredMappings = new ArrayList<>();
+        if (mappings != null) {
+            for (MysteryMappingRecord mapping : mappings) {
+                if (mapping == null
+                        || mapping.checkpointName.isEmpty()
+                        || mapping.routeId.isEmpty()) {
+                    continue;
+                }
+                boolean replaced = false;
+                for (int index = 0; index < filteredMappings.size(); index++) {
+                    if (filteredMappings.get(index).checkpointName.equals(mapping.checkpointName)) {
+                        filteredMappings.set(index, mapping);
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced) {
+                    filteredMappings.add(mapping);
+                }
+            }
+        }
+
+        JSONArray array = new JSONArray();
+        for (MysteryMappingRecord mapping : filteredMappings) {
+            JSONObject item = new JSONObject();
+            try {
+                item.put("checkpointName", mapping.checkpointName);
+                item.put("routeId", mapping.routeId);
+                array.put(item);
+            } catch (Exception ignored) {
+                // Skip malformed item.
+            }
+        }
+        preferences.edit()
+                .putBoolean(KEY_MYSTERY_ENABLED, enabled)
+                .putString(KEY_MYSTERY_ENTRY_POLICY, normalizeMysteryEntryPolicy(entryPolicy))
+                .putString(KEY_MYSTERY_MAPPINGS_JSON, array.toString())
+                .apply();
+    }
+
     private String normalize(String value, String fallback) {
         if (value == null) {
             return fallback;
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? fallback : trimmed;
+    }
+
+    private String normalizeMysteryEntryPolicy(String value) {
+        String normalized = normalize(value, MYSTERY_ENTRY_NEAREST);
+        return MYSTERY_ENTRY_START.equals(normalized) ? MYSTERY_ENTRY_START : MYSTERY_ENTRY_NEAREST;
     }
 
     private float clampFrequency(float value) {

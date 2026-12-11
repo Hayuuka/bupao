@@ -1,0 +1,153 @@
+package com.acooldog.toolbox.mystery.domain;
+
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+
+/** 只生成切线决策，调用方负责执行实际路线切换。 */
+public final class MysteryAutoSwitchStateMachine {
+    private String initialRouteId;
+    private MysteryFeatureConfig config;
+    private final int requiredStableFrames;
+    private String activeCheckpointName;
+    private String activeTargetRouteId;
+    private final Set<String> handledCompletedCheckpoints = new HashSet<>();
+    private MysteryRouteSwitchAction pendingAction;
+    private int pendingFrames;
+
+    public MysteryAutoSwitchStateMachine(String initialRouteId, MysteryFeatureConfig config) {
+        this(initialRouteId, config, 2);
+    }
+
+    public MysteryAutoSwitchStateMachine(String initialRouteId, MysteryFeatureConfig config,
+            int requiredStableFrames) {
+        if (requiredStableFrames < 1) {
+            throw new IllegalArgumentException("requiredStableFrames must be positive");
+        }
+        this.config = Objects.requireNonNull(config, "config");
+        this.requiredStableFrames = requiredStableFrames;
+        this.initialRouteId = normalizeRouteId(initialRouteId);
+    }
+
+    public synchronized MysteryRouteSwitchAction onSnapshot(CheckpointCardSnapshot snapshot) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        if (!config.isActiveAndConfigured() || !snapshot.isRecognizedRunCard()) {
+            clearPending();
+            return MysteryRouteSwitchAction.none();
+        }
+
+        Set<String> completedNames = new HashSet<>();
+        for (String checkpoint : snapshot.getCompletedCheckpoints()) {
+            completedNames.add(checkpoint.trim());
+        }
+        MysteryRouteSwitchAction candidate = null;
+        for (String checkpoint : snapshot.getActiveCheckpoints()) {
+            String name = checkpoint.trim();
+            String routeId = config.findRouteIdForCheckpoint(name);
+            if (routeId == null || completedNames.contains(name)
+                    || handledCompletedCheckpoints.contains(name)) {
+                continue;
+            }
+            if (name.equals(activeCheckpointName)) {
+                clearPending();
+                return MysteryRouteSwitchAction.none();
+            }
+            candidate = new MysteryRouteSwitchAction(
+                    MysteryRouteSwitchAction.Type.SWITCH_TO_CHECKPOINT, routeId, name,
+                    config.getEntryPolicy(), "Assigned checkpoint matched a configured route");
+            break;
+        }
+
+        boolean activeCompleted = activeCheckpointName != null
+                && (completedNames.contains(activeCheckpointName) || snapshot.hasPendingAllocation());
+        if (candidate == null && activeCompleted && initialRouteId != null) {
+            candidate = new MysteryRouteSwitchAction(
+                    MysteryRouteSwitchAction.Type.RETURN_TO_INITIAL, initialRouteId,
+                    activeCheckpointName, config.getEntryPolicy(), "Active checkpoint completed");
+        }
+        if (candidate == null) {
+            clearPending();
+            return MysteryRouteSwitchAction.none();
+        }
+        if (!confirm(candidate)) {
+            return MysteryRouteSwitchAction.none();
+        }
+
+        if (activeCompleted) {
+            handledCompletedCheckpoints.add(activeCheckpointName);
+        }
+        if (candidate.getType() == MysteryRouteSwitchAction.Type.SWITCH_TO_CHECKPOINT) {
+            activeCheckpointName = candidate.getCheckpointName();
+            activeTargetRouteId = candidate.getTargetRouteId();
+            return candidate;
+        }
+
+        boolean alreadyOnInitial = initialRouteId.equals(activeTargetRouteId);
+        activeCheckpointName = null;
+        activeTargetRouteId = null;
+        if (alreadyOnInitial) {
+            return MysteryRouteSwitchAction.none();
+        }
+        return candidate;
+    }
+
+    /** 配置变更后重新积累确认帧，已执行的切线状态继续参与完成判断。 */
+    public synchronized void updateConfig(MysteryFeatureConfig config) {
+        this.config = Objects.requireNonNull(config, "config");
+        clearPending();
+    }
+
+    /** 手动选择的路线成为新的回切基线，并开始一轮新的识别。 */
+    public synchronized void notifyRouteManuallyChanged(String currentRouteId) {
+        reset(currentRouteId);
+    }
+
+    public synchronized void reset(String initialRouteId) {
+        this.initialRouteId = normalizeRouteId(initialRouteId);
+        activeCheckpointName = null;
+        activeTargetRouteId = null;
+        handledCompletedCheckpoints.clear();
+        clearPending();
+    }
+
+    public synchronized String getActiveCheckpointName() {
+        return activeCheckpointName;
+    }
+
+    public synchronized String getActiveTargetRouteId() {
+        return activeTargetRouteId;
+    }
+
+    public synchronized Set<String> getHandledCompletedCheckpoints() {
+        return Set.copyOf(handledCompletedCheckpoints);
+    }
+
+    private boolean confirm(MysteryRouteSwitchAction candidate) {
+        if (pendingAction == null || pendingAction.getType() != candidate.getType()
+                || !Objects.equals(pendingAction.getTargetRouteId(), candidate.getTargetRouteId())
+                || !Objects.equals(pendingAction.getCheckpointName(), candidate.getCheckpointName())
+                || pendingAction.getEntryPolicy() != candidate.getEntryPolicy()) {
+            pendingAction = candidate;
+            pendingFrames = 1;
+        } else {
+            pendingFrames++;
+        }
+        if (pendingFrames < requiredStableFrames) {
+            return false;
+        }
+        clearPending();
+        return true;
+    }
+
+    private void clearPending() {
+        pendingAction = null;
+        pendingFrames = 0;
+    }
+
+    private static String normalizeRouteId(String routeId) {
+        if (routeId == null || routeId.trim().isEmpty()) {
+            return null;
+        }
+        return routeId.trim();
+    }
+}
