@@ -83,11 +83,15 @@ import com.acooldog.toolbox.nfc.domain.NfcPayloadDispatchResult;
 import com.acooldog.toolbox.nfc.domain.SendNfcPayloadUseCase;
 import com.acooldog.toolbox.config.InternalAuthStore;
 import com.acooldog.toolbox.config.SimulationPrefsStore;
+import com.acooldog.toolbox.mystery.runtime.MysteryRuntimeController;
+import com.acooldog.toolbox.mystery.ui.MysteryPrefsBridge;
+import com.acooldog.toolbox.mystery.ui.MysterySettingsSectionController;
 import com.acooldog.toolbox.route.domain.model.RouteDefinition;
 import com.acooldog.toolbox.route.domain.model.RoutePoint;
 import com.acooldog.toolbox.route.domain.model.RouteSimulationConfig;
 import com.acooldog.toolbox.route.domain.model.RouteShareInfo;
 import com.acooldog.toolbox.route.domain.service.RouteEditUtils;
+import com.acooldog.toolbox.route.domain.service.RouteSimulationEngine;
 import com.acooldog.toolbox.route.domain.service.LocationSimulationGateway;
 import com.acooldog.toolbox.route.presentation.RouteRunViewModel;
 import com.acooldog.toolbox.share.domain.model.SharedNfcEntry;
@@ -150,6 +154,8 @@ public class RouteRunActivity extends BaseActivity {
     private View privacyMaskPanel;
     private ExecutorService ioExecutor;
     private SimulationPrefsStore prefsStore;
+    private MysteryRuntimeController mysteryRuntimeController;
+    private MysterySettingsSectionController mysterySettingsSectionController;
     private SendNfcPayloadUseCase sendNfcPayloadUseCase;
     private SensorManager sensorManager;
     private Sensor stepCounterSensor;
@@ -230,6 +236,13 @@ public class RouteRunActivity extends BaseActivity {
     private final List<Integer> editableRoutePointIndices = new ArrayList<>();
     private final Runnable showFloatingWindowRetryRunnable = this::maybeShowFloatingWindow;
 
+    private final ActivityResultLauncher<Intent> mysteryProjectionPermissionLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (mysteryRuntimeController != null) {
+                    mysteryRuntimeController.onProjectionPermissionResult(result.getResultCode(), result.getData());
+                }
+            });
+
     private final ActivityResultLauncher<String> activityRecognitionPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
                 if (granted) {
@@ -294,6 +307,37 @@ public class RouteRunActivity extends BaseActivity {
         privacyMaskPanel = findViewById(R.id.route_privacy_mask_panel);
         ioExecutor = Executors.newSingleThreadExecutor();
         prefsStore = new SimulationPrefsStore(getApplicationContext());
+        mysteryRuntimeController = new MysteryRuntimeController(this, prefsStore, new MysteryRuntimeController.Host() {
+            @Override
+            public List<RouteDefinition> getRoutes() {
+                return viewModel.getRoutes().getValue();
+            }
+
+            @Override
+            public RouteDefinition getSelectedRoute() {
+                return viewModel.getSelectedRoute().getValue();
+            }
+
+            @Override
+            public boolean isSimulating() {
+                return Boolean.TRUE.equals(viewModel.isRunning().getValue());
+            }
+
+            @Override
+            public void switchRoute(RouteDefinition route, RouteSimulationEngine.EntryPolicy policy) {
+                viewModel.switchSimulationRoute(route, policy);
+            }
+
+            @Override
+            public void requestProjectionPermission(Intent intent) {
+                mysteryProjectionPermissionLauncher.launch(intent);
+            }
+
+            @Override
+            public void showToast(String message) {
+                GoUtils.DisplayToast(RouteRunActivity.this, message);
+            }
+        });
         sendNfcPayloadUseCase = new SendNfcPayloadUseCase(new AndroidNfcPayloadDispatcher());
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         stepCounterSensor = sensorManager == null ? null : sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
@@ -401,6 +445,10 @@ public class RouteRunActivity extends BaseActivity {
 
     @Override
     protected void onDestroy() {
+        mysteryRuntimeController.onDestroy();
+        if (mysterySettingsSectionController != null) {
+            mysterySettingsSectionController.onDismiss();
+        }
         stopRealRunSensorListener();
         stopReminderFeedback();
         mainHandler.removeCallbacks(showFloatingWindowRetryRunnable);
@@ -428,6 +476,7 @@ public class RouteRunActivity extends BaseActivity {
 
     private void observeViewModel() {
         viewModel.getSelectedRoute().observe(this, routeDefinition -> {
+            mysteryRuntimeController.onSelectedRouteChanged(routeDefinition == null ? null : routeDefinition.getId());
             if (routeDefinition == null) {
                 panelState.setRouteLabel(getString(R.string.route_current_none));
                 baiduMap.clear();
@@ -473,6 +522,9 @@ public class RouteRunActivity extends BaseActivity {
         });
 
         viewModel.isRunning().observe(this, isRunning -> {
+            if (!Boolean.TRUE.equals(isRunning)) {
+                mysteryRuntimeController.onSimulationPausedOrStopped();
+            }
             renderToggleButtonState();
             updateFloatingWindowControlsState();
         });
@@ -493,6 +545,7 @@ public class RouteRunActivity extends BaseActivity {
                 return;
             }
             lastHandledCompletionToken = token;
+            mysteryRuntimeController.onSimulationPausedOrStopped();
             stopLinkedSimulationState();
             prefsStore.setRouteCompletionPending(true);
             completionNoticePending = true;
@@ -533,6 +586,7 @@ public class RouteRunActivity extends BaseActivity {
     private void selectRouteByIdFromPicker(String routeId) {
         RouteDefinition route = findRouteById(routeId);
         if (route != null) {
+            mysteryRuntimeController.onManualRouteChanged(routeId);
             viewModel.selectRoute(route);
         }
     }
@@ -542,6 +596,7 @@ public class RouteRunActivity extends BaseActivity {
         if (route == null) {
             return;
         }
+        mysteryRuntimeController.onManualRouteChanged(routeId);
         viewModel.switchSimulationRoute(route);
         GoUtils.DisplayToast(this, getString(R.string.route_switch_started));
     }
@@ -885,6 +940,7 @@ public class RouteRunActivity extends BaseActivity {
             hideCompletionOverlay();
             hideFloatingWindow();
             viewModel.pauseSimulation();
+            mysteryRuntimeController.onSimulationPausedOrStopped();
             renderToggleButtonState();
             GoUtils.DisplayToast(this, getString(R.string.route_simulation_paused));
             return;
@@ -908,6 +964,7 @@ public class RouteRunActivity extends BaseActivity {
             ensureFloatingWindowPermissionIfNeeded();
             ensureServiceStarted(routeDefinition, resolveSimulationSeedPoint(routeDefinition, resumeCurrentRoute));
             viewModel.startSimulation(config, new ServiceGateway());
+            mysteryRuntimeController.onSimulationStarting(routeDefinition);
             dispatchPendingSimulationNfcPayloadIfNeeded();
             renderToggleButtonState();
             GoUtils.DisplayToast(this, getString(
@@ -930,6 +987,7 @@ public class RouteRunActivity extends BaseActivity {
         }
         hideCompletionOverlay();
         viewModel.pauseSimulation();
+        mysteryRuntimeController.onSimulationPausedOrStopped();
         renderToggleButtonState();
         updateFloatingWindowControlsState();
         GoUtils.DisplayToast(this, getString(R.string.route_simulation_paused));
@@ -1882,6 +1940,7 @@ public class RouteRunActivity extends BaseActivity {
             GoUtils.DisplayToast(this, getString(R.string.route_link_sensor_unavailable));
             return;
         }
+        mysteryRuntimeController.onSimulationStarting(viewModel.getSelectedRoute().getValue());
         dispatchPendingSimulationNfcPayloadIfNeeded();
         GoUtils.DisplayToast(this, getString(R.string.route_link_started));
     }
@@ -1994,6 +2053,8 @@ public class RouteRunActivity extends BaseActivity {
 
     private void showSimulationSettingsDialog() {
         View dialogView = getLayoutInflater().inflate(R.layout.dialog_route_simulation_settings, null);
+        mysterySettingsSectionController = new MysterySettingsSectionController(dialogView,
+                MysteryPrefsBridge.load(prefsStore), () -> viewModel.getRoutes().getValue());
         settingsLinkRatioLeftInput = dialogView.findViewById(R.id.et_dialog_link_ratio_left);
         settingsLinkRatioRightInput = dialogView.findViewById(R.id.et_dialog_link_ratio_right);
         settingsStepsPerMeterInput = dialogView.findViewById(R.id.et_dialog_steps_per_meter);
@@ -2211,6 +2272,8 @@ public class RouteRunActivity extends BaseActivity {
             setupSimulationSettingsNavigator(dialogView);
         });
         simulationSettingsDialog.setOnDismissListener(dialog -> {
+            mysterySettingsSectionController.onDismiss();
+            mysterySettingsSectionController = null;
             stopReminderFeedback();
             simulationSettingsDialog = null;
             settingsLinkRatioLeftInput = null;
@@ -2338,6 +2401,7 @@ public class RouteRunActivity extends BaseActivity {
                     networkSimulationEnabled
             );
             persistSimulationPrefsWithRatio(ratioNumerator);
+            mysteryRuntimeController.onConfigUpdated(MysteryPrefsBridge.save(prefsStore, mysterySettingsSectionController.collectConfig()));
             applySimulationConfigHotIfPossible();
             if (serviceBinder != null) {
                 serviceBinder.reloadSimulationSettings();
@@ -2861,6 +2925,11 @@ public class RouteRunActivity extends BaseActivity {
                 dialogView.findViewById(R.id.section_settings_altitude),
                 getString(R.string.route_settings_letter_altitude),
                 "altitude height"
+        ));
+        sections.add(new SettingsSection(
+                dialogView.findViewById(R.id.section_settings_mystery),
+                getString(R.string.route_settings_letter_mystery),
+                "神秘功能 彩蛋 打卡点 自动切线 步道乐跑 mystery"
         ));
         sections.add(new SettingsSection(
                 dialogView.findViewById(R.id.section_settings_floating),
