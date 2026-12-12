@@ -22,13 +22,14 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
-import android.util.Log;
 import android.view.WindowManager;
 
 import androidx.core.app.NotificationCompat;
 
 import com.acooldog.toolbox.R;
 import com.acooldog.toolbox.mystery.domain.OcrTextElement;
+import com.acooldog.toolbox.mystery.service.MysteryMonitorBridge.FrameState;
+import com.elvishew.xlog.XLog;
 import com.google.mlkit.vision.common.InputImage;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
@@ -37,7 +38,6 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -45,10 +45,13 @@ public final class MysteryScreenMonitorService extends Service {
     public static final String EXTRA_RESULT_CODE = "mystery.result_code";
     public static final String EXTRA_RESULT_DATA = "mystery.result_data";
     public static final String EXTRA_SESSION_ID = "mystery.session_id";
-    private static final String TAG = "MysteryScreenMonitor";
+    private static final String LOG_PREFIX = "[Mystery] ";
     private static final String CHANNEL_ID = "mystery_screen_monitor";
     private static final int NOTE_ID = 2207;
     private static final long SAMPLE_INTERVAL_MS = 2_500L;
+    private static final long FIRST_FRAME_RETRY_MS = 250L;
+    private static final int MAX_FIRST_FRAME_RETRIES = 4;
+    private static final int MAX_OCR_FAILURES = 5;
     private final MysteryMonitorBridge bridge = MysteryMonitorBridge.getInstance();
     private final MysteryFrameDiffFilter diffFilter = new MysteryFrameDiffFilter();
     private final AtomicBoolean ocrInFlight = new AtomicBoolean();
@@ -68,13 +71,18 @@ public final class MysteryScreenMonitorService extends Service {
     private int[] latestPixels;
     private int latestWidth;
     private int latestHeight;
-    private volatile int captureGeneration;
-    private volatile List<OcrTextElement> cachedElements;
+    private int captureGeneration;
+    private List<OcrTextElement> cachedElements;
+    private MysteryFrameDiffFilter.Decision lastFrameDecision;
+    private boolean contentVisible = true;
+    private boolean visibilityReported;
+    private int firstFrameRetries;
+    private int consecutiveOcrFailures;
 
     private final MediaProjection.Callback projectionCallback = new MediaProjection.Callback() {
         @Override
         public void onStop() {
-            requestStop(false);
+            requestStop(false, "系统已结束录屏授权");
         }
 
         @Override
@@ -88,12 +96,23 @@ public final class MysteryScreenMonitorService extends Service {
                 fail(exception);
             }
         }
+
+        @Override
+        public void onCapturedContentVisibilityChanged(boolean isVisible) {
+            if (stopping.get() || (visibilityReported && contentVisible == isVisible)) {
+                return;
+            }
+            visibilityReported = true;
+            contentVisible = isVisible;
+            XLog.i(LOG_PREFIX + "录屏内容可见=" + isVisible + " session=" + sessionId);
+            resetCapture();
+        }
     };
 
     private final Runnable sampleFrame = new Runnable() {
         @Override
         public void run() {
-            if (stopping.get() || !bridge.isCurrentSession(sessionId)) {
+            if (stopping.get() || !contentVisible || !bridge.isCurrentSession(sessionId)) {
                 return;
             }
             try {
@@ -104,7 +123,13 @@ public final class MysteryScreenMonitorService extends Service {
                 fail(exception);
             }
             if (!stopping.get()) {
-                worker.postDelayed(this, SAMPLE_INTERVAL_MS);
+                long delay = SAMPLE_INTERVAL_MS;
+                if ((latestPixels == null || lastFrameDecision == MysteryFrameDiffFilter.Decision.DARK)
+                        && firstFrameRetries < MAX_FIRST_FRAME_RETRIES) {
+                    firstFrameRetries++;
+                    delay = FIRST_FRAME_RETRY_MS;
+                }
+                worker.postDelayed(this, delay);
             }
         }
     };
@@ -124,15 +149,17 @@ public final class MysteryScreenMonitorService extends Service {
             if (started) {
                 long incomingSession = intent == null ? 0 : intent.getLongExtra(EXTRA_SESSION_ID, 0);
                 if (incomingSession != sessionId) {
-                    bridge.endSession(incomingSession, true);
-                    requestStop(false);
+                    String reason = "上一录屏服务尚在退出，本次录屏未启动";
+                    bridge.endSession(incomingSession, true, reason);
+                    requestStop(false, reason);
                 }
                 return START_NOT_STICKY;
             }
             started = true;
             sessionId = intent == null ? 0 : intent.getLongExtra(EXTRA_SESSION_ID, 0);
+            XLog.i(LOG_PREFIX + "录屏前台服务启动 session=" + sessionId);
             if (intent == null || !bridge.isCurrentSession(sessionId)) {
-                requestStop(false);
+                requestStop(false, "录屏会话已失效");
                 return START_NOT_STICKY;
             }
             int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
@@ -140,7 +167,7 @@ public final class MysteryScreenMonitorService extends Service {
                     ? intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent.class)
                     : intent.getParcelableExtra(EXTRA_RESULT_DATA);
             if (resultCode != Activity.RESULT_OK || data == null) {
-                requestStop(true);
+                requestStop(true, "录屏授权结果无效");
                 return START_NOT_STICKY;
             }
             worker.post(() -> initializeProjection(resultCode, data));
@@ -180,50 +207,76 @@ public final class MysteryScreenMonitorService extends Service {
             MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
             projection = manager.getMediaProjection(resultCode, data);
             if (projection == null) {
-                requestStop(true);
+                requestStop(true, "系统未返回 MediaProjection");
                 return;
             }
             projection.registerCallback(projectionCallback, worker);
             recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
-            WindowManager windowManager = getSystemService(WindowManager.class);
-            densityDpi = getResources().getDisplayMetrics().densityDpi;
-            int width;
-            int height;
-            if (Build.VERSION.SDK_INT >= 30) {
-                Rect bounds = windowManager.getMaximumWindowMetrics().getBounds();
-                width = bounds.width();
-                height = bounds.height();
-            } else {
-                DisplayMetrics metrics = new DisplayMetrics();
-                windowManager.getDefaultDisplay().getRealMetrics(metrics);
-                width = metrics.widthPixels;
-                height = metrics.heightPixels;
-            }
-            setCaptureSize(width, height);
-            imageReader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 2);
+            DisplayMetrics metrics = getResources().getDisplayMetrics();
+            densityDpi = Math.max(1, metrics.densityDpi);
+            Rect bounds = initialCaptureBounds(metrics);
+            setCaptureSize(bounds.width(), bounds.height());
+            XLog.i(LOG_PREFIX + "投影初始尺寸=" + bounds.width() + "×" + bounds.height()
+                    + " 采集=" + captureWidth + "×" + captureHeight + " dpi=" + densityDpi);
+            imageReader = createImageReader();
             virtualDisplay = projection.createVirtualDisplay("mystery-checkpoint-capture",
                     captureWidth, captureHeight, densityDpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     imageReader.getSurface(), null, worker);
+            if (virtualDisplay == null) {
+                requestStop(true, "系统未创建 VirtualDisplay");
+                return;
+            }
+            XLog.i(LOG_PREFIX + "VirtualDisplay 创建成功 session=" + sessionId);
+            bridge.captureStarted(sessionId);
             worker.post(sampleFrame);
         } catch (RuntimeException exception) {
             fail(exception);
         }
     }
 
+    private Rect initialCaptureBounds(DisplayMetrics fallback) {
+        try {
+            WindowManager windowManager = getSystemService(WindowManager.class);
+            if (Build.VERSION.SDK_INT >= 30) {
+                Rect bounds = windowManager.getMaximumWindowMetrics().getBounds();
+                if (!bounds.isEmpty()) {
+                    return bounds;
+                }
+            } else {
+                DisplayMetrics metrics = new DisplayMetrics();
+                windowManager.getDefaultDisplay().getRealMetrics(metrics);
+                if (metrics.widthPixels > 0 && metrics.heightPixels > 0) {
+                    return new Rect(0, 0, metrics.widthPixels, metrics.heightPixels);
+                }
+            }
+            XLog.w(LOG_PREFIX + "窗口尺寸无效，使用资源显示尺寸");
+        } catch (RuntimeException exception) {
+            XLog.w(LOG_PREFIX + "读取窗口尺寸失败，使用资源显示尺寸", exception);
+        }
+        return new Rect(0, 0, fallback.widthPixels, fallback.heightPixels);
+    }
+
     private void setCaptureSize(int width, int height) {
-        double scale = Math.min(1d, 720d / width);
-        captureWidth = Math.max(1, (int) Math.round(width * scale));
-        captureHeight = Math.max(1, (int) Math.round(height * scale));
+        double scale = Math.min(1d, 1080d / Math.max(1, width));
+        captureWidth = Math.max(2, (int) Math.round(width * scale) & ~1);
+        captureHeight = Math.max(2, (int) Math.round(height * scale) & ~1);
+    }
+
+    private ImageReader createImageReader() {
+        return ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3);
     }
 
     private void resizeCapture(int width, int height) {
         int oldWidth = captureWidth;
         int oldHeight = captureHeight;
         setCaptureSize(width, height);
+        XLog.i(LOG_PREFIX + "录屏内容尺寸=" + width + "×" + height + " VirtualDisplay="
+                + captureWidth + "×" + captureHeight);
         if (oldWidth == captureWidth && oldHeight == captureHeight) {
+            resetCapture();
             return;
         }
-        ImageReader replacement = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 2);
+        ImageReader replacement = createImageReader();
         try {
             virtualDisplay.resize(captureWidth, captureHeight, densityDpi);
             virtualDisplay.setSurface(replacement.getSurface());
@@ -233,32 +286,38 @@ public final class MysteryScreenMonitorService extends Service {
         }
         imageReader.close();
         imageReader = replacement;
+        resetCapture();
+    }
+
+    private void resetCapture() {
         diffFilter.reset();
         captureGeneration++;
         latestPixels = null;
         cachedElements = null;
+        lastFrameDecision = null;
+        firstFrameRetries = 0;
+        bridge.interruptCapture(sessionId, contentVisible ? FrameState.WAITING : FrameState.HIDDEN);
+        worker.removeCallbacks(sampleFrame);
+        if (contentVisible) {
+            worker.post(sampleFrame);
+        }
     }
 
     private void captureLatestFrame() {
         try (Image image = imageReader.acquireLatestImage()) {
             if (image != null) {
-                latestWidth = image.getWidth();
-                int top = (int) (image.getHeight() * 0.70f);
-                latestHeight = Math.max(1, (int) (image.getHeight() * 0.93f) - top);
-                Image.Plane plane = image.getPlanes()[0];
-                ByteBuffer buffer = plane.getBuffer();
-                int rowStride = plane.getRowStride();
-                int pixelStride = plane.getPixelStride();
-                latestPixels = new int[latestWidth * latestHeight];
-                for (int y = 0; y < latestHeight; y++) {
-                    int rowOffset = (top + y) * rowStride;
-                    for (int x = 0; x < latestWidth; x++) {
-                        int offset = rowOffset + x * pixelStride;
-                        int red = buffer.get(offset) & 255;
-                        int green = buffer.get(offset + 1) & 255;
-                        int blue = buffer.get(offset + 2) & 255;
-                        latestPixels[y * latestWidth + x] = 0xff000000 | (red << 16) | (green << 8) | blue;
-                    }
+                int width = image.getWidth();
+                int height = image.getHeight();
+                XLog.d(LOG_PREFIX + "采集帧=" + width + "×" + height + " session=" + sessionId);
+                bridge.recordFrame(sessionId, width, height);
+                if (!copyBottomPixels(image, width, height)) {
+                    latestPixels = null;
+                    cachedElements = null;
+                    diffFilter.reset();
+                    lastFrameDecision = null;
+                    bridge.interruptCapture(sessionId, FrameState.INVALID);
+                    XLog.w(LOG_PREFIX + "跳过裁剪范围或像素缓冲无效的帧");
+                    return;
                 }
             }
         }
@@ -269,12 +328,22 @@ public final class MysteryScreenMonitorService extends Service {
         // 静止画面可能没有新的缓冲，保留最后一次裁剪像素以执行强制刷新。
         MysteryFrameDiffFilter.Decision decision = diffFilter.evaluate(
                 latestPixels, latestWidth, latestHeight, SystemClock.elapsedRealtime());
+        boolean changed = decision != lastFrameDecision;
+        if (changed || decision == MysteryFrameDiffFilter.Decision.RECOGNIZE) {
+            XLog.d(LOG_PREFIX + "帧差分=" + decision + " 裁剪=" + latestWidth + "×" + latestHeight);
+        }
+        lastFrameDecision = decision;
         if (decision == MysteryFrameDiffFilter.Decision.DARK) {
             cachedElements = null;
-            bridge.publishElements(sessionId, Collections.emptyList());
+            if (changed) {
+                bridge.interruptCapture(sessionId, FrameState.DARK);
+            }
             return;
         }
         if (decision == MysteryFrameDiffFilter.Decision.UNCHANGED) {
+            if (changed) {
+                bridge.recordFrameState(sessionId, FrameState.UNCHANGED);
+            }
             List<OcrTextElement> cached = cachedElements;
             if (cached != null) {
                 // 独立采样已确认画面稳定，复用识别结果供领域状态机积累确认帧。
@@ -282,11 +351,51 @@ public final class MysteryScreenMonitorService extends Service {
             }
             return;
         }
-        Bitmap bitmap = Bitmap.createBitmap(latestPixels, latestWidth, latestHeight, Bitmap.Config.ARGB_8888);
-        if (!ocrInFlight.compareAndSet(false, true)) {
-            bitmap.recycle();
-            return;
+
+        bridge.recordFrameState(sessionId, FrameState.RECOGNIZING);
+        recognize(Bitmap.createBitmap(latestPixels, latestWidth, latestHeight, Bitmap.Config.ARGB_8888));
+    }
+
+    private boolean copyBottomPixels(Image image, int width, int height) {
+        Image.Plane[] planes = image.getPlanes();
+        if (width <= 0 || height <= 0 || planes.length == 0) {
+            return false;
         }
+        int top = Math.max(0, Math.min(height - 1, (int) (height * 0.62d)));
+        int bottom = Math.max(top + 1, Math.min(height, (int) (height * 0.96d)));
+        Image.Plane plane = planes[0];
+        ByteBuffer buffer = plane.getBuffer();
+        int base = buffer.position();
+        int rowStride = plane.getRowStride();
+        int pixelStride = plane.getPixelStride();
+        long rowBytes = (long) (width - 1) * pixelStride + 4;
+        long end = base + (long) (bottom - 1) * rowStride + rowBytes;
+        long pixelCount = (long) width * (bottom - top);
+        if (pixelStride < 4 || rowStride < rowBytes || end > buffer.limit()
+                || pixelCount > Integer.MAX_VALUE) {
+            return false;
+        }
+        if (latestPixels == null || latestPixels.length != pixelCount) {
+            latestPixels = new int[(int) pixelCount];
+        }
+        latestWidth = width;
+        latestHeight = bottom - top;
+        for (int y = 0; y < latestHeight; y++) {
+            int rowOffset = base + (top + y) * rowStride;
+            for (int x = 0; x < width; x++) {
+                int offset = rowOffset + x * pixelStride;
+                int red = buffer.get(offset) & 255;
+                int green = buffer.get(offset + 1) & 255;
+                int blue = buffer.get(offset + 2) & 255;
+                latestPixels[y * width + x] = buffer.get(offset + 3) == 0
+                        ? 0xff000000 : 0xff000000 | (red << 16) | (green << 8) | blue;
+            }
+        }
+        return true;
+    }
+
+    private void recognize(Bitmap bitmap) {
+        ocrInFlight.set(true);
         int generation = captureGeneration;
         try {
             recognizer.process(InputImage.fromBitmap(bitmap, 0)).addOnCompleteListener(command -> {
@@ -300,12 +409,18 @@ public final class MysteryScreenMonitorService extends Service {
                         return;
                     }
                     if (!task.isSuccessful()) {
-                        fail(task.getException());
+                        onOcrFailure(task.getException());
                         return;
                     }
+                    consecutiveOcrFailures = 0;
+                    StringBuilder rawText = new StringBuilder();
                     List<OcrTextElement> elements = new ArrayList<>();
                     for (Text.TextBlock block : task.getResult().getTextBlocks()) {
                         for (Text.Line line : block.getLines()) {
+                            if (rawText.length() > 0) {
+                                rawText.append(" | ");
+                            }
+                            rawText.append(line.getText());
                             Rect bounds = line.getBoundingBox();
                             if (bounds != null) {
                                 elements.add(new OcrTextElement(line.getText(), bounds.left, bounds.top,
@@ -313,6 +428,9 @@ public final class MysteryScreenMonitorService extends Service {
                             }
                         }
                     }
+                    String text = rawText.toString();
+                    XLog.d(LOG_PREFIX + "OCR 原文=" + text);
+                    bridge.recordOcr(sessionId, text);
                     cachedElements = elements;
                     bridge.publishElements(sessionId, elements);
                 } finally {
@@ -323,18 +441,32 @@ public final class MysteryScreenMonitorService extends Service {
         } catch (RuntimeException exception) {
             bitmap.recycle();
             ocrInFlight.set(false);
-            throw exception;
+            onOcrFailure(exception);
+        }
+    }
+
+    private void onOcrFailure(Exception exception) {
+        consecutiveOcrFailures++;
+        String reason = "OCR 连续失败（" + consecutiveOcrFailures + "/" + MAX_OCR_FAILURES + "）";
+        XLog.w(LOG_PREFIX + reason, exception);
+        cachedElements = null;
+        diffFilter.reset();
+        bridge.interruptCapture(sessionId, FrameState.OCR_FAILED);
+        if (consecutiveOcrFailures >= MAX_OCR_FAILURES) {
+            requestStop(true, reason);
         }
     }
 
     private void fail(Exception exception) {
-        Log.w(TAG, "Screen recognition session stopped", exception);
-        requestStop(true);
+        String reason = "录屏失败：" + exception.getClass().getSimpleName();
+        XLog.w(LOG_PREFIX + reason, exception);
+        requestStop(true, reason);
     }
 
-    private void requestStop(boolean failed) {
+    private void requestStop(boolean failed, String reason) {
         if (stopping.compareAndSet(false, true)) {
-            bridge.endSession(sessionId, failed);
+            XLog.i(LOG_PREFIX + "录屏服务停止 session=" + sessionId + " reason=" + reason);
+            bridge.endSession(sessionId, failed, reason);
             stopSelf();
         }
     }
@@ -342,7 +474,7 @@ public final class MysteryScreenMonitorService extends Service {
     @Override
     public void onDestroy() {
         stopping.set(true);
-        bridge.endSession(sessionId, false);
+        bridge.endSession(sessionId, false, "录屏服务已退出");
         worker.removeCallbacks(sampleFrame);
         stopForeground(STOP_FOREGROUND_REMOVE);
         worker.post(() -> {

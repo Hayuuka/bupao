@@ -61,6 +61,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.compose.ui.platform.ComposeView;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.baidu.mapapi.map.BaiduMap;
@@ -155,6 +156,13 @@ public class RouteRunActivity extends BaseActivity {
     private ExecutorService ioExecutor;
     private SimulationPrefsStore prefsStore;
     private MysteryRuntimeController mysteryRuntimeController;
+    private final Observer<Boolean> mysteryRunningObserver = running -> {
+        if (!Boolean.TRUE.equals(running)) {
+            mysteryRuntimeController.onSimulationPausedOrStopped();
+        }
+    };
+    private final Observer<RouteDefinition> mysteryRouteObserver = route ->
+            mysteryRuntimeController.onSelectedRouteChanged(route == null ? null : route.getId());
     private MysterySettingsSectionController mysterySettingsSectionController;
     private SendNfcPayloadUseCase sendNfcPayloadUseCase;
     private SensorManager sensorManager;
@@ -324,8 +332,8 @@ public class RouteRunActivity extends BaseActivity {
             }
 
             @Override
-            public void switchRoute(RouteDefinition route, RouteSimulationEngine.EntryPolicy policy) {
-                viewModel.switchSimulationRoute(route, policy);
+            public boolean switchRoute(RouteDefinition route, RouteSimulationEngine.EntryPolicy policy) {
+                return viewModel.switchSimulationRoute(route, policy);
             }
 
             @Override
@@ -338,6 +346,9 @@ public class RouteRunActivity extends BaseActivity {
                 GoUtils.DisplayToast(RouteRunActivity.this, message);
             }
         });
+        // 模拟与自动切线在 Activity 退到后台后仍继续，UI 观察者依旧遵守页面生命周期。
+        viewModel.isRunning().observeForever(mysteryRunningObserver);
+        viewModel.getSelectedRoute().observeForever(mysteryRouteObserver);
         sendNfcPayloadUseCase = new SendNfcPayloadUseCase(new AndroidNfcPayloadDispatcher());
         sensorManager = (SensorManager) getSystemService(SENSOR_SERVICE);
         stepCounterSensor = sensorManager == null ? null : sensorManager.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
@@ -446,6 +457,8 @@ public class RouteRunActivity extends BaseActivity {
     @Override
     protected void onDestroy() {
         if (mysteryRuntimeController != null) {
+            viewModel.isRunning().removeObserver(mysteryRunningObserver);
+            viewModel.getSelectedRoute().removeObserver(mysteryRouteObserver);
             mysteryRuntimeController.onDestroy();
         }
         if (mysterySettingsSectionController != null) {
@@ -478,7 +491,6 @@ public class RouteRunActivity extends BaseActivity {
 
     private void observeViewModel() {
         viewModel.getSelectedRoute().observe(this, routeDefinition -> {
-            mysteryRuntimeController.onSelectedRouteChanged(routeDefinition == null ? null : routeDefinition.getId());
             if (routeDefinition == null) {
                 panelState.setRouteLabel(getString(R.string.route_current_none));
                 baiduMap.clear();
@@ -524,9 +536,6 @@ public class RouteRunActivity extends BaseActivity {
         });
 
         viewModel.isRunning().observe(this, isRunning -> {
-            if (!Boolean.TRUE.equals(isRunning)) {
-                mysteryRuntimeController.onSimulationPausedOrStopped();
-            }
             renderToggleButtonState();
             updateFloatingWindowControlsState();
         });

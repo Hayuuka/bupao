@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 接收底部卡片裁剪区域的 OCR 行，保留视觉顺序及同行右侧的状态片段。 */
@@ -20,7 +21,12 @@ public final class CheckpointTextParser {
     private static final Pattern COMPLETED_SUFFIX = Pattern.compile(
             "已" + SPACE + "*打" + SPACE + "*卡" + SPACE + "*$");
     private static final Pattern LEADING_ICONS = Pattern.compile(
-            "^(?:[✓✔√●○◎◉©®•·]" + SPACE + "*|[\\p{P}\\p{S}]" + SPACE + "+)+");
+            "^(?:[✓✔√●○◎◉⊙〇@©®•·☑☒]" + SPACE + "*|[\\p{P}\\p{S}]" + SPACE + "+)+");
+    private static final Pattern AMBIGUOUS_ICON = Pattern.compile("^[Oo0Q回]" + SPACE + "*");
+    private static final Pattern METER_UNIT = Pattern.compile("\\d(?:\\.\\d+)?m");
+    private static final Pattern UNBRACKETED_DISTANCE = Pattern.compile(
+            "(?:距离你|距你|距您|距离目标|剩余)" + SPACE + "*\\d+(?:\\.\\d+)?"
+                    + SPACE + "*(?:公里|米|km|m)?" + SPACE + "*$", Pattern.CASE_INSENSITIVE);
     private static final Set<String> BUTTONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "开始乐跑", "长按暂停", "继续", "结束", "暂停", "继续乐跑", "结束乐跑")));
 
@@ -122,25 +128,37 @@ public final class CheckpointTextParser {
                 || text.contains("当前打卡点打完卡后") || text.contains("经过时系统会自动打卡");
     }
 
-    private static String cleanName(String text) {
+    private String cleanName(String text) {
         String name = EDGE_WHITESPACE.matcher(stripDistanceSuffix(text)).replaceAll("");
-        return LEADING_ICONS.matcher(name).replaceFirst("");
+        name = LEADING_ICONS.matcher(name).replaceFirst("");
+        if (config.findRouteIdForCheckpoint(name) != null) {
+            return name;
+        }
+        Matcher icon = AMBIGUOUS_ICON.matcher(name);
+        if (icon.find() && icon.end() < name.length() && (icon.end() > 1 || isHan(name.codePointAt(1)))) {
+            String candidate = name.substring(icon.end());
+            if ((icon.end() > 1 && name.charAt(0) != '回') || config.findRouteIdForCheckpoint(candidate) != null) {
+                return candidate;
+            }
+        }
+        return name;
     }
 
     private static String stripDistanceSuffix(String text) {
         int start = Math.max(text.lastIndexOf('('), text.lastIndexOf('（'));
-        if (start < 0) {
-            return text;
+        start = Math.max(start, Math.max(text.lastIndexOf('['), text.lastIndexOf('【')));
+        if (start >= 0) {
+            String suffix = compact(text.substring(start + 1)).toLowerCase(Locale.ROOT);
+            if (suffix.contains("距") || suffix.contains("米") || suffix.contains("公里") || suffix.contains("km")
+                    || suffix.contains("剩余") || METER_UNIT.matcher(suffix).find()) {
+                return text.substring(0, start);
+            }
         }
-        String suffix = compact(text.substring(start)).toLowerCase(Locale.ROOT);
-        if (!(suffix.endsWith(")") || suffix.endsWith("）"))) {
-            return text;
-        }
-        if (suffix.contains("距") || suffix.contains("米") || suffix.contains("公里") || suffix.contains("m")
-                || suffix.contains("剩余")) {
-            return text.substring(0, start);
-        }
-        return text;
+        return UNBRACKETED_DISTANCE.matcher(text).replaceFirst("");
+    }
+
+    private static boolean isHan(int codePoint) {
+        return Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN;
     }
 
     private static final class VisualLine {
@@ -175,10 +193,6 @@ public final class CheckpointTextParser {
                 joined.append(fragment);
             }
             return joined.toString();
-        }
-
-        private static boolean isHan(int codePoint) {
-            return Character.UnicodeScript.of(codePoint) == Character.UnicodeScript.HAN;
         }
     }
 }

@@ -3,6 +3,7 @@ package com.acooldog.toolbox.mystery.ui;
 import android.content.Context;
 import android.graphics.Color;
 import android.text.InputType;
+import android.text.format.DateFormat;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -17,13 +18,17 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 
 import com.acooldog.toolbox.R;
+import com.acooldog.toolbox.mystery.domain.CheckpointCardSnapshot;
 import com.acooldog.toolbox.mystery.domain.CheckpointRouteMapping;
 import com.acooldog.toolbox.mystery.domain.MysteryEntryPolicy;
 import com.acooldog.toolbox.mystery.domain.MysteryFeatureConfig;
+import com.acooldog.toolbox.mystery.service.MysteryMonitorBridge;
+import com.acooldog.toolbox.mystery.service.MysteryMonitorBridge.DiagnosticStatus;
 import com.acooldog.toolbox.route.domain.model.RouteDefinition;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -34,6 +39,7 @@ public final class MysterySettingsSectionController {
     private final Switch enabledSwitch;
     private final RadioGroup entryPolicyGroup;
     private final LinearLayout mappingsList;
+    private final TextView diagnosticText;
     private final List<CheckpointRouteMapping> mappings;
     private AlertDialog mappingDialog;
 
@@ -45,16 +51,40 @@ public final class MysterySettingsSectionController {
         enabledSwitch = dialogView.findViewById(R.id.switch_dialog_mystery_enabled);
         entryPolicyGroup = dialogView.findViewById(R.id.rg_dialog_mystery_entry_policy);
         mappingsList = dialogView.findViewById(R.id.layout_dialog_mystery_mappings_list);
+        diagnosticText = dialogView.findViewById(R.id.tv_dialog_mystery_diagnostic);
         View content = dialogView.findViewById(R.id.layout_dialog_mystery_content);
         enabledSwitch.setChecked(config.isEnabled());
         content.setVisibility(config.isEnabled() ? View.VISIBLE : View.GONE);
-        enabledSwitch.setOnCheckedChangeListener((button, checked) ->
-                content.setVisibility(checked ? View.VISIBLE : View.GONE));
+        enabledSwitch.setOnCheckedChangeListener((button, checked) -> {
+            content.setVisibility(checked ? View.VISIBLE : View.GONE);
+            if (checked) {
+                refreshDiagnostics();
+            }
+        });
         entryPolicyGroup.check(config.getEntryPolicy() == MysteryEntryPolicy.ROUTE_START
                 ? R.id.rb_dialog_mystery_start : R.id.rb_dialog_mystery_nearest);
         dialogView.findViewById(R.id.btn_dialog_mystery_add_mapping)
                 .setOnClickListener(view -> showMappingDialog(null));
+        dialogView.findViewById(R.id.btn_dialog_mystery_refresh_diagnostic)
+                .setOnClickListener(view -> refreshDiagnostics());
         renderMappings();
+        refreshDiagnostics();
+    }
+
+    private void refreshDiagnostics() {
+        DiagnosticStatus status = MysteryMonitorBridge.getInstance().getDiagnosticStatus();
+        CheckpointCardSnapshot checkpoints = status.checkpoints;
+        Date updatedAt = new Date(status.updatedAtMillis);
+        diagnosticText.setText(context.getString(R.string.route_mystery_diagnostic_summary,
+                status.running ? "运行中" : "未运行", status.sessionMessage,
+                status.width > 0 ? status.width + "×" + status.height : "尚无画面", status.frameState.label,
+                status.ocrPreview.isEmpty() ? "—" : status.ocrPreview,
+                checkpoints == null ? "—" : checkpoints.getActiveCheckpoints().toString(),
+                checkpoints == null ? "—" : checkpoints.getCompletedCheckpoints().toString(),
+                status.decision.isEmpty() ? "—" : status.decision,
+                status.lastAction.isEmpty() ? "—" : status.lastAction,
+                status.updatedAtMillis == 0 ? "—" : DateFormat.getDateFormat(context).format(updatedAt)
+                        + " " + DateFormat.getTimeFormat(context).format(updatedAt)));
     }
 
     public MysteryFeatureConfig collectConfig() {

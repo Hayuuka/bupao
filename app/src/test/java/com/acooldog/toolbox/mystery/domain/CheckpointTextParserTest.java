@@ -8,6 +8,8 @@ import org.junit.Test;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -38,7 +40,10 @@ public class CheckpointTextParserTest {
     public void activeCheckpointSupportsDistanceSuffixVariants() {
         for (String suffix : List.of("(距你123米)", "（距离你123米）", "(距您1.2公里)",
                 "(距你1.2公里)", "(距离123m)", "(剩余123米)", "(距离目标0.3km)",
-                "（ 距 离 你 123 米 ）", "(距你0.5KM)", "（1.2公里）")) {
+                "（ 距 离 你 123 米 ）", "(距你0.5KM)", "（1.2公里）",
+                "(距你242米", "（距离你123米", "[距你242米]", "【距离你123米】",
+                "(距你242米}", "(距你242米|", "[242M]",
+                " 距你242米", "距离你123米", "距您 1.2 km", "剩余242")) {
             CheckpointCardSnapshot snapshot = parseLines(LIBRARY + suffix);
 
             assertTrue(suffix, snapshot.isRecognizedRunCard());
@@ -51,7 +56,7 @@ public class CheckpointTextParserTest {
     @Test
     public void activeCheckpointStripsLeadingIcons() {
         for (String prefix : List.of("✓", "✔ ", "√", "● ", "○", "◎ ", "◉", "© ",
-                "®", "• ", "·", "! ", "★ ", "✓ ● ")) {
+                "®", "• ", "·", "! ", "★ ", "✓ ● ", "◎", "⊙", "〇", "©", "☑", "☒")) {
             CheckpointCardSnapshot snapshot = parseLines(prefix + LIBRARY + "(距你12米)");
 
             assertEquals(prefix, List.of(LIBRARY), snapshot.getActiveCheckpoints());
@@ -60,15 +65,55 @@ public class CheckpointTextParserTest {
 
     @Test
     public void iconCleanupPreservesChineseEnglishAndDigitPrefixes() {
-        for (String name : List.of(LIBRARY, "Library Gate", "A1集合点", "3号教学楼", "#3入口")) {
+        for (String name : List.of(LIBRARY, "Library Gate", "A1集合点", "3号教学楼", "#3入口",
+                "A1教学楼", "01号门", "O型广场", "C++教学楼", "1号门")) {
             assertEquals(List.of(name), parseLines(name + "(距你12米)").getActiveCheckpoints());
         }
     }
 
     @Test
+    public void ambiguousIconsRequireExactConfiguredFallbackWhenTouchingName() {
+        CheckpointTextParser configuredParser = new CheckpointTextParser(new MysteryFeatureConfig(
+                true, MysteryEntryPolicy.NEAREST_POINT, Arrays.asList(
+                        new CheckpointRouteMapping(LIBRARY, "library"),
+                        new CheckpointRouteMapping("型广场", "square"),
+                        new CheckpointRouteMapping("O型广场", "o-square"),
+                        new CheckpointRouteMapping("1号门", "gate"))));
+
+        for (String prefix : Arrays.asList("O", "o", "0", "Q", "回", "回 ", "O ", "0 ")) {
+            CheckpointCardSnapshot snapshot = configuredParser.parse(Collections.singletonList(
+                    block(prefix + LIBRARY, 20, 20, 24)));
+            assertTrue(prefix, snapshot.isRecognizedRunCard());
+            assertEquals(prefix, Collections.singletonList(LIBRARY), snapshot.getActiveCheckpoints());
+        }
+        for (String name : Arrays.asList("O型广场", "01号门", "O" + LIBRARY + "外")) {
+            CheckpointCardSnapshot snapshot = configuredParser.parse(Collections.singletonList(
+                    block(name + "(距你123米)", 20, 20, 24)));
+            assertEquals(Collections.singletonList(name), snapshot.getActiveCheckpoints());
+        }
+        CheckpointCardSnapshot snapshot = configuredParser.parse(Arrays.asList(
+                block("Q" + LIBRARY, 20, 20, 24), block("[距你123米|", 220, 20, 24),
+                block("已打卡", 400, 20, 24)));
+        assertEquals(Collections.singletonList(LIBRARY), snapshot.getCompletedCheckpoints());
+    }
+
+    @Test
+    public void preservesInternalSpacingWhenJoiningOcrFragments() {
+        CheckpointTextParser configuredParser = new CheckpointTextParser(new MysteryFeatureConfig(
+                true, MysteryEntryPolicy.NEAREST_POINT, Collections.singletonList(
+                        new CheckpointRouteMapping("C++教学楼", "route"))));
+        List<OcrTextElement> name = Arrays.asList(block("C++", 20, 20, 24), block("教学楼", 140, 20, 24));
+        assertFalse(configuredParser.parse(name).isRecognizedRunCard());
+
+        CheckpointCardSnapshot snapshot = configuredParser.parse(Arrays.asList(name.get(0), name.get(1),
+                block("(距你50米", 260, 20, 24)));
+        assertEquals(Collections.singletonList("C++ 教学楼"), snapshot.getActiveCheckpoints());
+    }
+
+    @Test
     public void completedCheckpointJoinsLeftNameAndRightStatusDespiteInputOrder() {
         CheckpointCardSnapshot snapshot = parser.parse(List.of(
-                block("已打卡", 400, 24, 22), block(LIBRARY, 30, 20, 24)));
+                block("已打卡", 400, 24, 22), block("●" + LIBRARY, 30, 20, 24)));
 
         assertTrue(snapshot.isRecognizedRunCard());
         assertEquals(List.of(LIBRARY), snapshot.getCompletedCheckpoints());

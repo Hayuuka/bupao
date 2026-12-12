@@ -15,6 +15,7 @@ public final class MysteryAutoSwitchStateMachine {
     private final Set<String> handledCompletedCheckpoints = new HashSet<>();
     private MysteryRouteSwitchAction pendingAction;
     private int pendingFrames;
+    private String lastDecision;
 
     public MysteryAutoSwitchStateMachine(String initialRouteId, MysteryFeatureConfig config) {
         this(initialRouteId, config, 2);
@@ -32,9 +33,13 @@ public final class MysteryAutoSwitchStateMachine {
 
     public synchronized MysteryRouteSwitchAction onSnapshot(CheckpointCardSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
-        if (!config.isActiveAndConfigured() || !snapshot.isRecognizedRunCard()) {
+        if (!config.isActiveAndConfigured()) {
             clearPending();
-            return MysteryRouteSwitchAction.none();
+            return skip("神秘功能未启用或未配置打卡点映射");
+        }
+        if (!snapshot.isRecognizedRunCard()) {
+            clearPending();
+            return skip("未识别到定向打卡卡片");
         }
 
         Set<String> completedNames = new HashSet<>();
@@ -42,16 +47,20 @@ public final class MysteryAutoSwitchStateMachine {
             completedNames.add(checkpoint.trim());
         }
         MysteryRouteSwitchAction candidate = null;
+        boolean matchedCompletedCheckpoint = false;
         for (String checkpoint : snapshot.getActiveCheckpoints()) {
             String name = checkpoint.trim();
             String routeId = config.findRouteIdForCheckpoint(name);
-            if (routeId == null || completedNames.contains(name)
-                    || handledCompletedCheckpoints.contains(name)) {
+            if (routeId == null) {
+                continue;
+            }
+            if (completedNames.contains(name) || handledCompletedCheckpoints.contains(name)) {
+                matchedCompletedCheckpoint = true;
                 continue;
             }
             if (name.equals(activeCheckpointName)) {
                 clearPending();
-                return MysteryRouteSwitchAction.none();
+                return skip("已处理当前打卡点「" + name + "」，等待完成");
             }
             candidate = new MysteryRouteSwitchAction(
                     MysteryRouteSwitchAction.Type.SWITCH_TO_CHECKPOINT, routeId, name,
@@ -68,10 +77,21 @@ public final class MysteryAutoSwitchStateMachine {
         }
         if (candidate == null) {
             clearPending();
-            return MysteryRouteSwitchAction.none();
+            if (activeCompleted) {
+                return skip("当前打卡点已完成，缺少初始路线");
+            }
+            if (snapshot.hasPendingAllocation()) {
+                return skip("等待分配打卡点");
+            }
+            if (matchedCompletedCheckpoint) {
+                return skip("精确命中的打卡点已完成");
+            }
+            return skip(snapshot.getActiveCheckpoints().isEmpty() ? "未识别到待打卡点"
+                    : "待打卡点未精确命中映射");
         }
         if (!confirm(candidate)) {
-            return MysteryRouteSwitchAction.none();
+            return skip("「" + candidate.getCheckpointName() + "」等待稳定确认（"
+                    + pendingFrames + "/" + requiredStableFrames + "）");
         }
 
         if (activeCompleted) {
@@ -80,6 +100,7 @@ public final class MysteryAutoSwitchStateMachine {
         if (candidate.getType() == MysteryRouteSwitchAction.Type.SWITCH_TO_CHECKPOINT) {
             activeCheckpointName = candidate.getCheckpointName();
             activeTargetRouteId = candidate.getTargetRouteId();
+            lastDecision = "精确命中打卡点「" + activeCheckpointName + "」";
             return candidate;
         }
 
@@ -87,9 +108,19 @@ public final class MysteryAutoSwitchStateMachine {
         activeCheckpointName = null;
         activeTargetRouteId = null;
         if (alreadyOnInitial) {
-            return MysteryRouteSwitchAction.none();
+            return skip("当前打卡点已完成，目标即初始路线");
         }
+        lastDecision = "当前打卡点已完成，准备回切初始路线";
         return candidate;
+    }
+
+    public synchronized String getLastDecision() {
+        return lastDecision;
+    }
+
+    private MysteryRouteSwitchAction skip(String reason) {
+        lastDecision = reason;
+        return MysteryRouteSwitchAction.none();
     }
 
     /** 配置变更后重新积累确认帧，已执行的切线状态继续参与完成判断。 */
